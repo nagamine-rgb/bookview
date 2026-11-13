@@ -1,0 +1,458 @@
+'use strict';
+/* AI chat (Google Gemini) */
+
+const GEM='https://generativelanguage.googleapis.com/v1beta';
+const GEM_DEFAULT_MODELS=['gemini-3.5-flash-lite','gemini-3.1-flash-lite','gemini-3.5-flash','gemini-3.6-flash','gemini-3.8-flash','gemini-3.1-pro-preview'];
+const KEY_URL='https://aistudio.google.com/apikey';
+function aiCfg(){
+  const P=Store.data.prefs;
+  if(!P.ai)P.ai={};
+  const a=P.ai;
+  if(a.providers&&a.providers.gemini&&!a.key){a.key=a.providers.gemini.key||'';a.models=a.providers.gemini.models||[];a.extra=a.providers.gemini.extra||''}
+  if(a.active&&!a.model&&a.active.startsWith('gemini|'))a.model=a.active.slice(7);
+  delete a.providers;delete a.active;
+  if(a.cache==null)a.cache=true;
+  if(!a.ttl)a.ttl=60;
+  return a;
+}
+function aiModels(){const a=aiCfg();const extra=(a.extra||'').split(/[\s,]+/).filter(Boolean);return[...new Set([...extra,...(a.models&&a.models.length?a.models:GEM_DEFAULT_MODELS)])]}
+function aiModel(){const a=aiCfg();const ms=aiModels();return a.model&&ms.includes(a.model)?a.model:ms[0]}
+function fillModelSelect(){
+  const sel=$('#aiModel');const a=aiCfg();sel.replaceChildren();
+  if(!a.key){sel.append(h('option',{value:''},'未接続 — ⚙ でGeminiを設定'));return}
+  for(const m of aiModels())sel.append(h('option',{value:m},m));
+  sel.value=aiModel();
+}
+$('#aiModel').addEventListener('change',()=>{aiCfg().model=$('#aiModel').value;Store.saveSoon();updatePreview()});
+// storage price for cached tokens (USD per 1M tokens per hour)
+const storageRate=m=>/pro/.test(m)?4.5:1.0;
+const USDJPY=150;
+
+async function jsonOrThrow(r){
+  let j=null;try{j=await r.json()}catch(e){}
+  if(!r.ok){const m=j&&(j.error?.message||j.message);const e=new Error(`${r.status} ${m||r.statusText||'エラー'}`);e.status=r.status;throw e}
+  return j||{};
+}
+async function* sse(resp){
+  const rd=resp.body.getReader(),dec=new TextDecoder();let buf='';
+  const take=function*(final){
+    let m;
+    while((m=/\r?\n\r?\n/.exec(buf))){const chunk=buf.slice(0,m.index);buf=buf.slice(m.index+m[0].length);const d=chunk.split(/\r?\n/).filter(l=>l.startsWith('data:')).map(l=>l.slice(5).replace(/^ /,'')).join('\n');if(d)yield d}
+    if(final&&buf.trim()){const d=buf.split(/\r?\n/).filter(l=>l.startsWith('data:')).map(l=>l.slice(5).replace(/^ /,'')).join('\n');buf='';if(d)yield d}
+  };
+  for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});yield*take(false)}
+  yield*take(true);
+}
+const gemParts=parts=>parts.map(p=>p.type==='image'?{inlineData:{mimeType:p.mime,data:p.data}}:{text:p.text});
+const Gemini={
+  hdr(key){return{'content-type':'application/json','x-goog-api-key':key}},
+  async list(key){
+    const r=await fetch(`${GEM}/models?pageSize=1000`,{headers:{'x-goog-api-key':key}});const j=await jsonOrThrow(r);
+    return(j.models||[]).filter(m=>(m.supportedGenerationMethods||[]).includes('generateContent')).map(m=>m.name.replace(/^models\//,''))
+      .filter(n=>/^gemini/.test(n)&&!/(embedding|tts|image|live|transcribe|robotics|computer-use|native-audio|translate)/i.test(n)).sort().reverse();
+  },
+  async *stream(key,model,body,signal){
+    const r=await fetch(`${GEM}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`,{method:'POST',signal,headers:this.hdr(key),body:JSON.stringify(Object.assign({generationConfig:{maxOutputTokens:8192}},body))});
+    if(!r.ok)await jsonOrThrow(r);
+    for await(const d of sse(r)){
+      let j;try{j=JSON.parse(d)}catch(e){continue}
+      if(j.error)throw new Error(j.error.message);
+      const t=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('');
+      if(t)yield{text:t};
+      if(j.usageMetadata)yield{usage:{in:j.usageMetadata.promptTokenCount,out:j.usageMetadata.candidatesTokenCount,cached:j.usageMetadata.cachedContentTokenCount}};
+      const fr=j.candidates?.[0]?.finishReason;if(fr&&!['STOP','MAX_TOKENS'].includes(fr))yield{text:`\n\n（応答が途中で止まりました: ${fr}）`};
+    }
+  },
+  async createCache(key,model,system,text,ttlMin,label){
+    const r=await fetch(`${GEM}/cachedContents`,{method:'POST',headers:this.hdr(key),body:JSON.stringify({model:`models/${model}`,displayName:('BookView '+label).slice(0,120),systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text}]}],ttl:`${ttlMin*60}s`})});
+    const j=await jsonOrThrow(r);
+    return{name:j.name,model,expire:Date.parse(j.expireTime)||Date.now()+ttlMin*60000,tokens:j.usageMetadata?.totalTokenCount||null,chars:text.length};
+  },
+  async extendCache(key,name,ttlMin){
+    const r=await fetch(`${GEM}/${name}?updateMask=ttl`,{method:'PATCH',headers:this.hdr(key),body:JSON.stringify({ttl:`${ttlMin*60}s`})});
+    const j=await jsonOrThrow(r);return Date.parse(j.expireTime)||Date.now()+ttlMin*60000;
+  },
+  async deleteCache(key,name){const r=await fetch(`${GEM}/${name}`,{method:'DELETE',headers:{'x-goog-api-key':key}});if(!r.ok&&r.status!==404)await jsonOrThrow(r)},
+};
+
+/* ---- page / book content ---- */
+function canvasB64(c,max=1600){
+  const w=c.naturalWidth||c.width,hh=c.naturalHeight||c.height;const s=Math.min(1,max/Math.max(w,hh));
+  const o=document.createElement('canvas');o.width=Math.round(w*s);o.height=Math.round(hh*s);
+  const ctx=o.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,o.width,o.height);ctx.drawImage(c,0,0,o.width,o.height);
+  return o.toDataURL('image/jpeg',0.85).split(',')[1];
+}
+ImageSource.prototype.pageImage=async function(i){
+  const blob=await this.e[i].getBlob();let src,close=()=>{};
+  try{src=await createImageBitmap(blob);close=()=>src.close()}catch(e){const u=URL.createObjectURL(blob);src=new Image();src.src=u;await src.decode();close=()=>URL.revokeObjectURL(u)}
+  const d=canvasB64(src);close();return d;
+};
+PdfSource.prototype.pageImage=async function(i){
+  const pg=await this.page(i);const v=pg.getViewport({scale:1});const vp=pg.getViewport({scale:1600/Math.max(v.width,v.height)});
+  const c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);
+  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:ctx,viewport:vp}).promise;
+  return c.toDataURL('image/jpeg',0.85).split(',')[1];
+};
+PdfSource.prototype.pageText=async function(i){
+  const pg=await this.page(i);const tc=await pg.getTextContent();
+  return tc.items.map(it=>(it.str||'')+(it.hasEOL?'\n':'')).join('').replace(/[ \t]+\n/g,'\n').trim();
+};
+PageReader.prototype.pageContext=async function(){
+  const g=this.spreads[this.si];const images=[];const texts=[];
+  for(const p of g){
+    images.push({type:'image',mime:'image/jpeg',data:await this.src.pageImage(p)});
+    if(this.src.pageText){const t=await this.src.pageText(p).catch(()=>'');if(t)texts.push(`[p.${p+1}]\n${t}`)}
+  }
+  return{label:g.length>1?`p.${g[0]+1}-${g[1]+1}`:`p.${g[0]+1}`,text:texts.join('\n\n'),images};
+};
+PageReader.prototype.bookText=async function(onProg){
+  if(!this.src.pageText)return null;
+  if(this._bookText!==undefined)return this._bookText;
+  const out=[];
+  for(let i=0;i<this.n;i++){out.push(`[p.${i+1}]\n`+(await this.src.pageText(i).catch(()=>'')));if(i%10===0)onProg&&onProg(i/this.n)}
+  const t=out.join('\n\n');
+  return this._bookText=t.replace(/\[p\.\d+\]/g,'').replace(/\s/g,'').length<50?null:t;
+};
+function domText(root){
+  const out=[];const BLOCK=/^(p|div|h[1-6]|li|blockquote|tr|section|article|br|hr|dt|dd|figcaption|pre)$/i;
+  const walk=n=>{
+    if(n.nodeType===3){out.push(n.data);return}
+    if(n.nodeType!==1)return;
+    const ln=n.localName;if(ln==='rt'||ln==='rp'||ln==='script'||ln==='style')return;
+    for(const c of n.childNodes)walk(c);
+    if(BLOCK.test(ln))out.push('\n');
+  };
+  walk(root);
+  return out.join('').replace(/[ \t　]*\n[ \t]*/g,'\n').replace(/\n{3,}/g,'\n\n').trim();
+}
+ReflowReader.prototype.pageContext=async function(){
+  const d=this.doc;if(!d)return{label:'',text:'',images:[]};
+  const W=this.m.W,H=this.m.H,out=[];let last=null;
+  const w=d.createTreeWalker(d.body,NodeFilter.SHOW_TEXT),r=d.createRange();
+  while(w.nextNode()){
+    const n=w.currentNode;if(!n.data.trim()||n.parentElement.closest('rt,rp'))continue;
+    r.selectNodeContents(n);let vis=false;
+    for(const rc of r.getClientRects())if(rc.right>0&&rc.left<W&&rc.bottom>0&&rc.top<H){vis=true;break}
+    if(!vis)continue;
+    const blk=n.parentElement.closest('p,div,h1,h2,h3,h4,h5,h6,li,blockquote,td')||n.parentElement;
+    if(last&&blk!==last)out.push('\n');out.push(n.data);last=blk;
+  }
+  const images=[];
+  for(const img of d.images){const rc=img.getBoundingClientRect();if(rc.right>0&&rc.left<W&&rc.bottom>0&&rc.top<H&&img.naturalWidth>120&&images.length<2){try{images.push({type:'image',mime:'image/jpeg',data:canvasB64(img)})}catch(e){}}}
+  const lab=this.chapterLabel();
+  return{label:`${lab?lab+' ':''}${Math.round(this.progress()*100)}%`,text:out.join('').replace(/\n{3,}/g,'\n\n').trim(),images};
+};
+ReflowReader.prototype.bookText=async function(onProg){
+  if(this._bookText!==undefined)return this._bookText;
+  const out=[];
+  for(let i=0;i<this.chap.length;i++){
+    try{const d=parseDoc(await this.ep.text(this.chap[i].path));const b=d.body||d.getElementsByTagName('body')[0];if(b){const t=domText(b);if(t)out.push(t)}}catch(e){}
+    onProg&&onProg(i/this.chap.length);
+  }
+  return this._bookText=out.join('\n\n────\n\n')||null;
+};
+PageReader.prototype.hasText=function(){return!!this.src.pageText};
+ReflowReader.prototype.hasText=function(){return true};
+
+/* ---- chat state ---- */
+const Chat={key:null,msgs:[],bookSent:false,busy:false,ctrl:null};
+function bookAi(){const c=App.cur;if(!c)return null;return c.meta.ai||(c.meta.ai={})}
+function chatReset(){Chat.key=App.cur?App.cur.key:null;Chat.msgs=[];Chat.bookSent=false;renderChatEmpty();updatePreview()}
+function aiScope(){const b=bookAi();return(b&&b.scope)||Store.data.prefs.aiScope||'page'}
+function setScope(s){const b=bookAi();if(b)b.scope=s;Store.data.prefs.aiScope=s;Store.saveSoon();$$('.aiscope [data-scope]').forEach(x=>x.classList.toggle('on',x.dataset.scope===s));updatePreview()}
+$$('.aiscope [data-scope]').forEach(b=>b.addEventListener('click',()=>setScope(b.dataset.scope)));
+function validCache(){const b=bookAi();const c=b&&b.cache;return c&&c.model===aiModel()&&c.expire>Date.now()+60000?c:null}
+function systemPrompt(){return `あなたは電子書籍リーダー「BookView」に組み込まれた読書アシスタントです。読者は『${App.cur.name}』を読んでいます。添付されたページや本文をもとに、日本語でわかりやすく正確に答えてください。本文に書かれていないことを答えるときは、推測や一般知識であることを明記してください。`}
+const fmtN=n=>n==null?'-':n>=10000?(n/10000).toFixed(1)+'万':String(n);
+const yen=v=>v<1?'1円未満':`約${Math.round(v)}円`;
+
+function updatePreview(){
+  const el=$('#aiPrev');if(!el)return;
+  const c=App.cur;
+  if(!c||!isNative){el.hidden=true;return}
+  el.hidden=false;
+  const s=aiScope(),r=c.reader,a=aiCfg();
+  if(s==='none'){el.replaceChildren(h('span',{},'本の内容は送りません（会話だけ）'));return}
+  if(s==='page'){
+    const lab=r.kind==='pages'?r.posLabel().split(' / ')[0]:'';
+    el.replaceChildren(h('span',{},r.kind==='pages'?`送る内容：p.${lab}（ページ画像${r.spreads[r.si].length}枚${r.hasText()?'＋文字':''}）`:'送る内容：いま表示している本文'));
+    return;
+  }
+  if(!r.hasText()){el.replaceChildren(h('span',{class:'warn'},'この本は画像だけなので「本全体」は送れません。「このページ」を使ってください'));return}
+  const cache=validCache();
+  if(cache){
+    const min=Math.max(1,Math.round((cache.expire-Date.now())/60000));
+    el.replaceChildren(h('span',{},`本全体：Googleに保存済み（約${Math.round(cache.chars/1000)}千字・あと${min}分） `),h('button',{onclick:deleteBookCache},'保存を削除'));
+    return;
+  }
+  if(Chat.bookSent&&!a.cache){el.replaceChildren(h('span',{},'本全体：この会話で送信済み（続けて質問すると割引が効きます）'));return}
+  const chars=r._bookText?r._bookText.length:null;
+  const size=chars?`約${Math.round(chars/1000)}千字`:'全文';
+  const store=a.cache&&chars?`、Googleに${a.ttl}分保存（保存料 1時間あたり${yen(chars*0.9/1e6*storageRate(aiModel())*USDJPY)}）`:a.cache?`、Googleに${a.ttl}分保存`:'';
+  el.replaceChildren(h('span',{},`本全体：次の質問で${size}を送ります${store}`));
+  if(!chars&&!r._bookTextLoading){r._bookTextLoading=true;r.bookText().then(()=>{r._bookTextLoading=false;if(App.cur&&App.cur.reader===r)updatePreview()})}
+}
+setInterval(()=>{if(!$('#ai').hidden)updatePreview()},60000);
+async function deleteBookCache(){
+  const b=bookAi();if(!b||!b.cache)return;
+  try{await Gemini.deleteCache(aiCfg().key,b.cache.name)}catch(e){toast('削除できませんでした: '+e.message)}
+  b.cache=null;Store.saveSoon();updatePreview();toast('Googleに保存した本文を削除しました');
+}
+
+function renderChatEmpty(){
+  const log=$('#aiLog');
+  log.replaceChildren(h('div',{class:'aiempty',html:
+    !isNative?'<b>AIチャットはWindowsアプリ版で使えます。</b><br>Web版ではブラウザの制限でAIに接続できません。「画像検索」と「NotebookLM」はここからも使えます。'
+    :!aiCfg().key?'<b>Geminiが未接続です。</b><br>右上の ⚙ からAPIキーを登録すると使えます。'
+    :'質問を入力するか、上のボタンを押してください。<br><br><b>送る内容</b><br>・このページ … 今見ているページ（画像と文字）を毎回送ります<br>・本全体 … 本の全文を送って質問できます（EPUB・テキスト・文字のあるPDF）。全文はGoogleに一時保存して、続く質問を安くします<br>・なし … 本の内容を送らずに会話します<br><br>「要約」「解説」は送る内容の選択に従います。「翻訳」「絵・図の説明」はいつも表示中のページを使います。'}));
+}
+function md(src){
+  const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  const parts=src.split(/```/);let html='';
+  parts.forEach((seg,i)=>{
+    if(i%2){html+='<pre><code>'+esc(seg.replace(/^[a-z0-9]*\n/i,''))+'</code></pre>';return}
+    const lines=esc(seg).split('\n');let list=null,para=[];
+    const flush=()=>{if(para.length){html+='<p>'+para.join('<br>')+'</p>';para=[]}};
+    const closeList=()=>{if(list){html+=`</${list}>`;list=null}};
+    for(let ln of lines){
+      ln=ln.replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<b>$1</b>').replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?![*\w])/g,'$1<i>$2</i>').replace(/(^|[^_\w])_(?!\s)([^_\n]+?)_(?![_\w])/g,'$1<i>$2</i>');
+      let m;
+      if(/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(ln)){flush();closeList();html+='<hr>'}
+      else if((m=/^\s*#{1,6}\s+(.*)/.exec(ln))){flush();closeList();html+=`<h4>${m[1]}</h4>`}
+      else if((m=/^\s*[-*・]\s+(.*)/.exec(ln))){flush();if(list!=='ul'){closeList();html+='<ul>';list='ul'}html+=`<li>${m[1]}</li>`}
+      else if((m=/^\s*\d+[.)]\s+(.*)/.exec(ln))){flush();if(list!=='ol'){closeList();html+='<ol>';list='ol'}html+=`<li>${m[1]}</li>`}
+      else if(!ln.trim()){flush();closeList()}
+      else{closeList();para.push(ln)}
+    }
+    flush();closeList();
+  });
+  return html;
+}
+function addMsg(cls,content,chip){
+  const log=$('#aiLog');if(log.querySelector('.aiempty'))log.replaceChildren();
+  const el=h('div',{class:'msg '+cls});
+  if(chip)el.append(h('div',{class:'chip'},chip),h('br'));
+  const body=h('div',{class:'body'});
+  if(cls==='u')body.textContent=content;else body.innerHTML=content;
+  el.append(body);log.append(el);log.scrollTop=log.scrollHeight;
+  return el;
+}
+const QUICK={
+  sum:{page:'このページの内容を要約してください。',book:'この本全体の内容を要約してください。章ごとの要点も箇条書きでまとめてください。',none:'この本について知っていることをもとに、内容を要約してください。'},
+  exp:{page:'このページに出てくる難しい言葉・人物・背景知識を、わかりやすく解説してください。',book:'この本を理解するうえで大切な用語・人物・背景知識を、わかりやすく解説してください。',none:'この本を読むうえで役立つ背景知識を解説してください。'},
+  tr:{page:'このページの文章を翻訳してください（日本語の文章なら英語に、それ以外なら日本語に）。段落の区切りは保ってください。'},
+  img:{page:'このページの絵・図・写真に何が描かれているか、詳しく説明してください。'},
+};
+$$('.aiquick [data-q]').forEach(b=>b.addEventListener('click',()=>{
+  const q=QUICK[b.dataset.q];const s=aiScope();
+  if(q[s])sendChat(q[s],s);else sendChat(q.page,'page');
+}));
+$('#aiSend').addEventListener('click',()=>{if(Chat.busy){Chat.ctrl&&Chat.ctrl.abort();return}const t=$('#aiText').value.trim();if(t){$('#aiText').value='';sendChat(t)}});
+$('#aiText').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('#aiSend').click()}e.stopPropagation()});
+
+function hintFor(err){
+  const m=String(err.message||err);
+  if(/^(400|401|403)/.test(m)&&/key|API_KEY|permission|PERMISSION/i.test(m))return '\n\n→ APIキーが正しいか、⚙ の設定を確認してください。';
+  if(/^404/.test(m)||/not found|is not supported/i.test(m))return '\n\n→ このモデル名が使えない可能性があります。⚙ で「一覧を取得」して選び直してください。';
+  if(/^429/.test(m)||/quota|rate|exhausted/i.test(m))return '\n\n→ 利用上限に達しました。少し待つか、料金プランを確認してください。';
+  if(/Failed to fetch|NetworkError|Load failed/i.test(m))return '\n\n→ インターネットに接続できませんでした。';
+  return '';
+}
+function setPending(el,html){el.querySelector('.body').innerHTML=`<span style="color:var(--muted)">${html}</span>`}
+
+async function sendChat(text,forceScope){
+  const c=App.cur;if(!c||Chat.busy)return;
+  if(!isNative){toast('AIチャットはWindowsアプリ版で使えます',3000);return}
+  const a=aiCfg();if(!a.key){ACTIONS.aiSettings();return}
+  const model=aiModel();
+  if(Chat.key!==c.key)chatReset();
+  const scope=forceScope||aiScope(),r=c.reader,ba=bookAi();
+  const parts=[];let chip='',cache=null;
+  const pending=addMsg('a','');setPending(pending,'準備中…');
+  try{
+    if(scope==='book'){
+      if(!r.hasText())throw new Error('この本は画像だけなので「本全体」は送れません。「このページ」に切り替えてください。');
+      cache=a.cache?validCache():null;
+      if(!cache&&!(Chat.bookSent&&!a.cache)){
+        setPending(pending,'本文を取り出しています…');
+        let t=await r.bookText(f=>setPending(pending,`本文を取り出しています… ${Math.round(f*100)}%`));
+        if(!t)throw new Error('この本からは文字を取り出せませんでした（スキャンしたPDFなど）。「このページ」に切り替えると、表示中のページを画像で送れます。');
+        if(t.length>900000)t=t.slice(0,900000);
+        const bookPart=`【本の全文：『${c.name}』】\n\n${t}`;
+        if(a.cache){
+          setPending(pending,`本文（約${Math.round(t.length/1000)}千字）をGoogleに保存しています…`);
+          try{cache=await Gemini.createCache(a.key,model,systemPrompt(),bookPart,a.ttl,c.name);ba.cache=cache;Store.save();chip=`📚 本全体（約${Math.round(t.length/1000)}千字）をGoogleに保存して送信`}
+          catch(err){console.warn('cache',err);cache=null;toast('本文の保存（キャッシュ）ができなかったため、通常の方法で送ります',4000)}
+        }
+        if(!cache){parts.push({type:'text',text:bookPart,book:true});Chat.bookSent=true;chip=`📚 本全体（約${Math.round(t.length/1000)}千字）を送信`}
+      }
+      if(!chip)chip=cache?`📚 本全体（Googleに保存済み・あと${Math.max(1,Math.round((cache.expire-Date.now())/60000))}分）`:'📚 本全体（この会話で送信済み）';
+      parts.push({type:'text',text:`（読者がいま読んでいる位置: ${r.posLabel()}）`,meta:true});
+    }else if(scope==='page'){
+      setPending(pending,'ページを読み取っています…');
+      const ctx=await r.pageContext();
+      parts.push({type:'text',text:`【いま表示しているページ（${ctx.label}）】\n${ctx.text||'（文字情報なし。添付画像を見てください）'}`,meta:true},...ctx.images);
+      chip=`📄 ${ctx.label} を添付`;
+    }
+  }catch(err){pending.remove();addMsg('a err',md(String(err.message||err)));return}
+  parts.push({type:'text',text});
+  pending.remove();
+  addMsg('u',text,chip);
+  Chat.msgs.push({role:'user',parts});
+  const out=addMsg('a','');const body=out.querySelector('.body');
+  let acc='',usage=null,raf=0;
+  Chat.busy=true;Chat.ctrl=new AbortController();$('#aiSend').textContent='停止';
+  const build=useCache=>{
+    let seen=0;
+    const hist=[...Chat.msgs].reverse().map(m=>{
+      if(m.role!=='user')return m;seen++;
+      let ps=m.parts;
+      if(useCache)ps=ps.filter(p=>!p.book);
+      if(seen>3)ps=ps.map(p=>p.type==='image'?{type:'text',text:'（以前のページ画像は省略）'}:p);
+      return{role:'user',parts:ps};
+    }).reverse();
+    const contents=hist.map(m=>({role:m.role==='assistant'?'model':'user',parts:gemParts(m.parts)}));
+    return useCache?{cachedContent:cache.name,contents}:{systemInstruction:{parts:[{text:systemPrompt()}]},contents};
+  };
+  const run=async useCache=>{
+    for await(const ev of Gemini.stream(a.key,model,build(useCache),Chat.ctrl.signal)){
+      if(ev.text){acc+=ev.text;if(!raf)raf=requestAnimationFrame(()=>{raf=0;body.innerHTML=md(acc);const lg=$('#aiLog');if(lg.scrollHeight-lg.scrollTop-lg.clientHeight<120)lg.scrollTop=lg.scrollHeight})}
+      if(ev.usage)usage=ev.usage;
+    }
+  };
+  try{
+    try{await run(!!cache)}
+    catch(err){
+      // the saved book text expired or was removed: fall back to sending it inline
+      if(cache&&!acc&&err.name!=='AbortError'&&/cache|CachedContent|404|403/i.test(String(err.message))){
+        ba.cache=null;cache=null;Store.save();
+        const t=await r.bookText();
+        Chat.msgs[Chat.msgs.length-1].parts.unshift({type:'text',text:`【本の全文：『${c.name}』】\n\n${t}`,book:true});Chat.bookSent=true;
+        await run(false);
+      }else throw err;
+    }
+    if(!acc)acc='（応答が空でした）';
+    if(cache&&cache.expire-Date.now()<a.ttl*60000/2){Gemini.extendCache(a.key,cache.name,a.ttl).then(exp=>{cache.expire=exp;Store.saveSoon();updatePreview()}).catch(()=>{})}
+  }catch(err){
+    if(err.name==='AbortError')acc+=acc?'\n\n（停止しました）':'（停止しました）';
+    else{out.classList.add('err');acc+=(acc?'\n\n':'')+'エラー: '+(err.message||err)+hintFor(err)}
+  }finally{
+    cancelAnimationFrame(raf);body.innerHTML=md(acc);
+    Chat.busy=false;Chat.ctrl=null;$('#aiSend').textContent='送信';
+    Chat.msgs.push({role:'assistant',parts:[{type:'text',text:acc}]});
+    const meta=h('div',{class:'meta'},h('span',{},model),usage?h('span',{},`入力 ${fmtN(usage.in)}${usage.cached?`（保存分 ${fmtN(usage.cached)}）`:''} / 出力 ${fmtN(usage.out)}`):null,
+      h('button',{onclick:()=>{navigator.clipboard.writeText(acc).then(()=>toast('コピーしました'),()=>toast('コピーできませんでした'))}},'コピー'));
+    out.append(meta);$('#aiLog').scrollTop=$('#aiLog').scrollHeight;
+    updatePreview();
+  }
+}
+
+function toggleAI(force){
+  const el=$('#ai');const show=force!=null?force:el.hidden;
+  el.hidden=!show;$('#aiResize').hidden=!show;$('#b-ai').classList.toggle('on',show);
+  if(show){
+    const w=Store.data.prefs.aiWidth;if(w)el.style.width=w+'px';
+    fillModelSelect();
+    if(!App.cur||Chat.key!==App.cur.key)chatReset();
+    setScope(aiScope());
+    setTimeout(()=>$('#aiText').focus(),30);
+  }
+}
+ACTIONS.ai=()=>toggleAI();
+ACTIONS.aiClear=()=>{chatReset();toast('会話をリセットしました（Googleに保存した本文はそのまま使えます）',3500)};
+{
+  const rz=$('#aiResize');let st=null;
+  rz.addEventListener('pointerdown',e=>{st={x:e.clientX,w:$('#ai').offsetWidth};rz.setPointerCapture(e.pointerId)});
+  rz.addEventListener('pointermove',e=>{if(!st)return;$('#ai').style.width=clamp(st.w-(e.clientX-st.x),280,Math.min(900,innerWidth-300))+'px'});
+  rz.addEventListener('pointerup',()=>{if(!st)return;st=null;Store.data.prefs.aiWidth=$('#ai').offsetWidth;Store.saveSoon()});
+}
+// hooks: new book -> new chat; page turn -> refresh preview; remember a small cover for the home screen
+{
+  const orig=startReader;
+  startReader=async function(o){
+    const r=await orig(o);
+    const c=App.cur;
+    if(c&&Chat.key!==c.key){chatReset();if(!$('#ai').hidden){fillModelSelect();setScope(aiScope())}}
+    if(c&&!c.meta.thumb)makeBookThumb(c).catch(()=>{});
+    return r;
+  };
+  const origNav=afterNav;
+  afterNav=function(){origNav();if(!$('#ai').hidden)updatePreview()};
+}
+async function makeBookThumb(c){
+  const r=c.reader;let src=null;
+  if(r.kind==='pages')src=await r.src.thumb(0,110);
+  else if(r.ep.isText)src=textCover(c.name,r.ep.author);
+  else if(r.ep.zip){const z=await epubCoverEntry(r.ep.zip);if(z)src=new Blob([await z.async('arraybuffer')],{type:MIME[extOf(z.name)]||''})}
+  if(!src)src=textCover(c.name);
+  const blob=await toThumb(src,120);if(!blob)return;
+  c.meta.thumb='data:image/jpeg;base64,'+await blobB64(blob);Store.saveSoon();
+}
+
+/* ---- settings (Gemini only) ---- */
+ACTIONS.aiSettings=async()=>{
+  const a=aiCfg();
+  const key=h('input',{type:'password',value:a.key||'',placeholder:'Gemini APIキー',autocomplete:'off'});
+  const showKey=h('button',{onclick:()=>{key.type=key.type==='password'?'text':'password';showKey.textContent=key.type==='password'?'表示':'隠す'}},'表示');
+  const extra=h('input',{type:'text',value:a.extra||'',placeholder:'モデル名を直接追加（カンマ区切り・任意）'});
+  const st=h('div',{class:'st'},a.models&&a.models.length?`モデル ${a.models.length}件を取得済み`:`標準のモデル: ${GEM_DEFAULT_MODELS.join(', ')}`);
+  let models=a.models||[];
+  const fetchList=h('button',{onclick:async()=>{st.className='st';st.textContent='取得中…';try{models=await Gemini.list(key.value.trim());st.className='st ok';st.textContent=`モデル ${models.length}件を取得しました`}catch(e){st.className='st ng';st.textContent='取得できませんでした: '+(e.message||e)+hintFor(e)}}},'一覧を取得');
+  const test=h('button',{onclick:async()=>{
+    st.className='st';st.textContent='接続テスト中…';
+    const m=(extra.value.split(/[\s,]+/).filter(Boolean)[0])||aiModel();
+    try{let t='';for await(const ev of Gemini.stream(key.value.trim(),m,{systemInstruction:{parts:[{text:'短く答えてください。'}]},contents:[{role:'user',parts:[{text:'「接続OK」とだけ返してください。'}]}]}))if(ev.text)t+=ev.text;
+      st.className='st ok';st.textContent=`✓ ${m} に接続できました（応答: ${t.trim().slice(0,30)}）`}
+    catch(e){st.className='st ng';st.textContent='✕ '+(e.message||e)+hintFor(e)}
+  }},'接続テスト');
+  const cacheOn=h('input',{type:'checkbox'});cacheOn.checked=!!a.cache;
+  const ttl=h('select',{class:'sel'},[15,30,60,120,240].map(m=>h('option',{value:m},m>=60?`${m/60}時間`:`${m}分`)));ttl.value=String(a.ttl);
+  const box=h('div',{},
+    !isNative?h('div',{class:'hint',style:'margin-bottom:10px;color:#e9c48a'},'※ Web版ではAIに接続できません。設定はWindowsアプリ版で行ってください。'):null,
+    h('div',{class:'prov'},h('h3',{},'Google Gemini',h('a',{href:KEY_URL,onclick:e=>{e.preventDefault();openExternal(KEY_URL)}},'APIキーを取得 ↗')),
+      h('div',{class:'row'},key,showKey),h('div',{class:'row'},extra,fetchList,test),st),
+    h('div',{class:'prov'},h('h3',{},'本全体を送るときの保存（キャッシュ）'),
+      h('label',{class:'chk'},cacheOn,' 本の全文をGoogleに一時保存して、続く質問の料金を下げる'),
+      h('div',{class:'row'},h('span',{style:'flex:none;font-size:12px;color:var(--muted)'},'保存しておく時間'),ttl),
+      h('div',{class:'st'},'保存中は1時間ごとに保存料がかかります（Flash系：100万トークンあたり1時間 約150円、1冊なら1時間 約15〜30円）。質問するたびに保存時間は延長され、時間がたつと自動で消えます。アプリを閉じても、時間内なら次回も使えます。')),
+    h('div',{class:'hint'},'APIキーはこのPCの中にだけ保存され、Google以外には送られません。'));
+  const ok=await modal({title:'AI（Gemini）の設定',body:box,wide:true,buttons:[{label:'キャンセル',value:null},{label:'保存',primary:true,value:true}]});
+  if(!ok)return;
+  a.key=key.value.trim();a.extra=extra.value.trim();a.models=models;a.cache=cacheOn.checked;a.ttl=+ttl.value;
+  Store.save();fillModelSelect();if(!$('#ai').hidden){if(!Chat.msgs.length)renderChatEmpty();updatePreview()}
+  toast('保存しました');
+};
+
+/* ---- image search / NotebookLM ---- */
+async function currentPageBlob(){
+  const r=App.cur&&App.cur.reader;if(!r)return null;
+  const ctx=await r.pageContext();const im=ctx.images[0];if(!im)return null;
+  const bmp=await createImageBitmap(new Blob([b64u8(im.data)],{type:'image/jpeg'}));
+  const cv=document.createElement('canvas');cv.width=bmp.width;cv.height=bmp.height;cv.getContext('2d').drawImage(bmp,0,0);bmp.close();
+  return new Promise(res=>cv.toBlob(res,'image/png'));
+}
+ACTIONS.lens=async()=>{
+  if(!App.cur)return;
+  try{
+    const b=await currentPageBlob();
+    if(!b){toast('このページには画像がありません');return}
+    await navigator.clipboard.write([new ClipboardItem({'image/png':b})]);
+    toast('ページ画像をコピーしました。Google レンズが開いたら Ctrl+V で貼り付けてください',5000);
+  }catch(e){toast('画像をコピーできませんでした。Google レンズを開きます',4000)}
+  openExternal('https://lens.google.com/');
+};
+ACTIONS.nblm=async()=>{
+  const c=App.cur;if(!c)return;
+  const path=c.meta.path;
+  const conv=Chat.msgs.map(m=>(m.role==='user'?'Q: ':'A: ')+m.parts.filter(p=>p.type==='text'&&!p.book&&!p.meta).map(p=>p.text).join('\n')).join('\n\n');
+  const v=await modal({title:'NotebookLM に渡す',wide:true,body:h('div',{class:'mbody'},
+    'NotebookLM には外部から直接送る方法（公開API）がないため、次の手順で渡します。',
+    h('ol',{style:'margin:8px 0 0;padding-left:1.4em'},
+      h('li',{},'「NotebookLMを開く」でノートブックを作成し、「ソースを追加」を押す'),
+      h('li',{},isNative&&path?'「ファイルの場所を開く」で表示されたこの本のファイルを、NotebookLM にドラッグ':'この本のファイル（PDFなど）を NotebookLM にアップロード'),
+      h('li',{},'ここでの会話も資料にしたい場合は「会話をコピー」して、NotebookLM の「コピーしたテキスト」に貼り付け'))),
+    buttons:[{label:'閉じる',value:null},conv?{label:'会話をコピー',value:'copy'}:null,isNative&&path?{label:'ファイルの場所を開く',value:'reveal'}:null,{label:'NotebookLMを開く',primary:true,value:'open'}].filter(Boolean)});
+  if(v==='copy')navigator.clipboard.writeText(`『${c.name}』についての会話\n\n${conv}`).then(()=>toast('会話をコピーしました'),()=>toast('コピーできませんでした'));
+  if(v==='reveal')invoke('reveal_path',{path}).catch(e=>toast('開けませんでした: '+e));
+  if(v==='open'||v==='reveal')openExternal('https://notebooklm.google.com/');
+};
