@@ -48,7 +48,7 @@ async function* sse(resp){
   for(;;){const{value,done}=await rd.read();if(done)break;buf+=dec.decode(value,{stream:true});yield*take(false)}
   yield*take(true);
 }
-const gemParts=parts=>parts.map(p=>p.type==='image'?{inlineData:{mimeType:p.mime,data:p.data}}:{text:p.text});
+const gemParts=parts=>parts.map(p=>p.type==='image'?{inlineData:{mimeType:p.mime,data:p.data}}:p.type==='file'?{fileData:{mimeType:p.mime,fileUri:p.uri}}:{text:p.text});
 const Gemini={
   hdr(key){return{'content-type':'application/json','x-goog-api-key':key}},
   async list(key){
@@ -68,11 +68,12 @@ const Gemini={
       const fr=j.candidates?.[0]?.finishReason;if(fr&&!['STOP','MAX_TOKENS'].includes(fr))yield{text:`\n\n（応答が途中で止まりました: ${fr}）`};
     }
   },
-  async createCache(key,model,system,text,ttlMin,label){
-    const r=await fetch(`${GEM}/cachedContents`,{method:'POST',headers:this.hdr(key),body:JSON.stringify({model:`models/${model}`,displayName:('BookView '+label).slice(0,120),systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:[{text}]}],ttl:`${ttlMin*60}s`})});
+  async createCache(key,model,system,parts,ttlMin,label,info){
+    const r=await fetch(`${GEM}/cachedContents`,{method:'POST',headers:this.hdr(key),body:JSON.stringify({model:`models/${model}`,displayName:('BookView '+label).slice(0,120),systemInstruction:{parts:[{text:system}]},contents:[{role:'user',parts:gemParts(parts)}],ttl:`${ttlMin*60}s`})});
     const j=await jsonOrThrow(r);
-    return{name:j.name,model,expire:Date.parse(j.expireTime)||Date.now()+ttlMin*60000,tokens:j.usageMetadata?.totalTokenCount||null,chars:text.length};
+    return Object.assign({name:j.name,model,expire:Date.parse(j.expireTime)||Date.now()+ttlMin*60000,tokens:j.usageMetadata?.totalTokenCount||null},info);
   },
+  async deleteFile(key,name){try{await fetch(`${GEM}/${name}`,{method:'DELETE',headers:{'x-goog-api-key':key}})}catch(e){}},
   async extendCache(key,name,ttlMin){
     const r=await fetch(`${GEM}/${name}?updateMask=ttl`,{method:'PATCH',headers:this.hdr(key),body:JSON.stringify({ttl:`${ttlMin*60}s`})});
     const j=await jsonOrThrow(r);return Date.parse(j.expireTime)||Date.now()+ttlMin*60000;
@@ -159,6 +160,59 @@ ReflowReader.prototype.bookText=async function(onProg){
 PageReader.prototype.hasText=function(){return!!this.src.pageText};
 ReflowReader.prototype.hasText=function(){return true};
 
+/* ---- whole-book payload: text for EPUB/text books, the PDF itself or a PDF built from page images otherwise ---- */
+const MAX_UPLOAD=50*1024*1024,MAX_PAGES=1000;
+let pdfLibP=null;
+function loadPdfLib(){return pdfLibP||(pdfLibP=new Promise((res,rej)=>{const sc=document.createElement('script');sc.src='lib/pdf-lib.min.js';sc.onload=()=>res(window.PDFLib);sc.onerror=()=>{pdfLibP=null;rej(new Error('PDF作成ライブラリを読み込めませんでした'))};document.head.append(sc)}))}
+function bookMode(r){return r.kind==='reflow'?'text':r.src instanceof PdfSource?'pdf':'images'}
+async function imagesToPdf(src,n,onProg){
+  const{PDFDocument}=await loadPdfLib();
+  for(const[maxPx,q]of[[1400,0.75],[1100,0.62],[850,0.5]]){
+    const doc=await PDFDocument.create();let total=0,over=false;
+    for(let i=0;i<n;i++){
+      const blob=await src.e[i].getBlob();
+      let bmp;try{bmp=await createImageBitmap(blob)}catch(e){continue}
+      const sc=Math.min(1,maxPx/Math.max(bmp.width,bmp.height));const cv=document.createElement('canvas');cv.width=Math.round(bmp.width*sc);cv.height=Math.round(bmp.height*sc);
+      const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);ctx.drawImage(bmp,0,0,cv.width,cv.height);bmp.close();
+      const jb=await new Promise(r=>cv.toBlob(r,'image/jpeg',q));const ab=await jb.arrayBuffer();
+      total+=ab.byteLength;if(total>MAX_UPLOAD*0.96){over=true;break}
+      const img=await doc.embedJpg(ab);const pg=doc.addPage([cv.width,cv.height]);pg.drawImage(img,{x:0,y:0,width:cv.width,height:cv.height});
+      if(i%5===0)onProg&&onProg(i/n,maxPx);
+    }
+    if(!over)return await doc.save();
+  }
+  throw new Error('画像が多すぎて50MBに収まりませんでした。「このページ」を使ってください。');
+}
+async function uploadGemini(key,{path,bytes,name}){
+  const headers={'x-key':key,'x-mime':'application/pdf','x-name':encodeURIComponent(name)};
+  if(path)headers['x-path']=encodeURIComponent(path);
+  return invoke('gemini_upload',path?new Uint8Array([0]):bytes,{headers});
+}
+// returns uploaded file parts for a page-based book (reused for 47 hours, also across models)
+async function bookFiles(c,onProg){
+  const ba=c.meta.ai||(c.meta.ai={});const r=c.reader,key=aiCfg().key;
+  if(ba.files&&ba.files.exp>Date.now()+10*60000)return ba.files;
+  if(r.n>MAX_PAGES)throw new Error(`この本は${r.n}ページあり、Geminiが一度に読める${MAX_PAGES}ページを超えています。「このページ」を使ってください。`);
+  let file;
+  if(bookMode(r)==='pdf'){
+    let size=null;
+    if(c.meta.path){try{size=(await invoke('stat_path',{path:c.meta.path})).size}catch(e){}}
+    if(size!=null&&size>MAX_UPLOAD)throw new Error(`このPDFは約${Math.round(size/1048576)}MBあり、Geminiに送れる50MBを超えています。「このページ」を使ってください。`);
+    onProg&&onProg('PDFをGoogleに送っています…');
+    if(c.meta.path&&size!=null)file=await uploadGemini(key,{path:c.meta.path,name:c.name});
+    else{const data=await r.src.pdf.getData();if(data.byteLength>MAX_UPLOAD)throw new Error('このPDFは50MBを超えているため送れません。「このページ」を使ってください。');file=await uploadGemini(key,{bytes:data,name:c.name})}
+  }else{
+    const pdf=await imagesToPdf(r.src,r.n,(f)=>onProg&&onProg(`ページ画像をまとめています… ${Math.round(f*100)}%`));
+    onProg&&onProg(`ページ画像（約${Math.round(pdf.byteLength/1048576)}MB）をGoogleに送っています…`);
+    file=await uploadGemini(key,{bytes:pdf,name:c.name});
+  }
+  if(ba.files)for(const f of ba.files.parts)Gemini.deleteFile(key,f.name);
+  ba.files={parts:[{uri:file.uri,mime:file.mimeType||'application/pdf',name:file.name}],pages:r.n,exp:Date.now()+47*3600000};
+  Store.save();
+  return ba.files;
+}
+const tokRange=n=>[n*258,n*560];
+
 /* ---- chat state ---- */
 const Chat={key:null,msgs:[],bookSent:false,busy:false,ctrl:null};
 function bookAi(){const c=App.cur;if(!c)return null;return c.meta.ai||(c.meta.ai={})}
@@ -170,6 +224,7 @@ function validCache(){const b=bookAi();const c=b&&b.cache;return c&&c.model===ai
 function systemPrompt(){return `あなたは電子書籍リーダー「BookView」に組み込まれた読書アシスタントです。読者は『${App.cur.name}』を読んでいます。添付されたページや本文をもとに、日本語でわかりやすく正確に答えてください。本文に書かれていないことを答えるときは、推測や一般知識であることを明記してください。`}
 const fmtN=n=>n==null?'-':n>=10000?(n/10000).toFixed(1)+'万':String(n);
 const yen=v=>v<1?'1円未満':`約${Math.round(v)}円`;
+const yenRange=(a,b)=>b<1?'1円未満':a<1?`1円未満〜約${Math.round(b)}円`:`約${Math.round(a)}〜${Math.round(b)}円`;
 
 function updatePreview(){
   const el=$('#aiPrev');if(!el)return;
@@ -183,14 +238,21 @@ function updatePreview(){
     el.replaceChildren(h('span',{},r.kind==='pages'?`送る内容：p.${lab}（ページ画像${r.spreads[r.si].length}枚${r.hasText()?'＋文字':''}）`:'送る内容：いま表示している本文'));
     return;
   }
-  if(!r.hasText()){el.replaceChildren(h('span',{class:'warn'},'この本は画像だけなので「本全体」は送れません。「このページ」を使ってください'));return}
   const cache=validCache();
   if(cache){
     const min=Math.max(1,Math.round((cache.expire-Date.now())/60000));
-    el.replaceChildren(h('span',{},`本全体：Googleに保存済み（約${Math.round(cache.chars/1000)}千字・あと${min}分） `),h('button',{onclick:deleteBookCache},'保存を削除'));
+    el.replaceChildren(h('span',{},`本全体：Googleに保存済み（${cache.pages?cache.pages+'ページ':'約'+Math.round((cache.chars||0)/1000)+'千字'}・あと${min}分） `),h('button',{onclick:deleteBookCache},'保存を削除'));
     return;
   }
   if(Chat.bookSent&&!a.cache){el.replaceChildren(h('span',{},'本全体：この会話で送信済み（続けて質問すると割引が効きます）'));return}
+  if(r.kind==='pages'){
+    if(r.n>MAX_PAGES){el.replaceChildren(h('span',{class:'warn'},`${r.n}ページあり、Geminiが一度に読める${MAX_PAGES}ページを超えるため「本全体」は送れません`));return}
+    const[t1,t2]=tokRange(r.n);const m=aiModel();
+    const st=a.cache?`、Googleに${a.ttl}分保存（保存料 1時間あたり${yenRange(t1/1e6*storageRate(m)*USDJPY,t2/1e6*storageRate(m)*USDJPY)}）`:'';
+    const up=c.meta.ai&&c.meta.ai.files&&c.meta.ai.files.exp>Date.now()?'（ファイルは送信済み）':'';
+    el.replaceChildren(h('span',{},`本全体：${bookMode(r)==='pdf'?'PDFをそのまま':'ページ画像をPDFにまとめて'}送ります${up}（${r.n}ページ・約${(t1/10000).toFixed(1)}〜${(t2/10000).toFixed(1)}万トークン${st}）。50MBまで`));
+    return;
+  }
   const chars=r._bookText?r._bookText.length:null;
   const size=chars?`約${Math.round(chars/1000)}千字`:'全文';
   const store=a.cache&&chars?`、Googleに${a.ttl}分保存（保存料 1時間あたり${yen(chars*0.9/1e6*storageRate(aiModel())*USDJPY)}）`:a.cache?`、Googleに${a.ttl}分保存`:'';
@@ -201,7 +263,7 @@ setInterval(()=>{if(!$('#ai').hidden)updatePreview()},60000);
 async function deleteBookCache(){
   const b=bookAi();if(!b||!b.cache)return;
   try{await Gemini.deleteCache(aiCfg().key,b.cache.name)}catch(e){toast('削除できませんでした: '+e.message)}
-  b.cache=null;Store.saveSoon();updatePreview();toast('Googleに保存した本文を削除しました');
+  b.cache=null;if(b.files){for(const f of b.files.parts)Gemini.deleteFile(aiCfg().key,f.name);b.files=null}Store.saveSoon();updatePreview();toast('Googleに保存した本文を削除しました');
 }
 
 function renderChatEmpty(){
@@ -209,7 +271,7 @@ function renderChatEmpty(){
   log.replaceChildren(h('div',{class:'aiempty',html:
     !isNative?'<b>AIチャットはWindowsアプリ版で使えます。</b><br>Web版ではブラウザの制限でAIに接続できません。「画像検索」と「NotebookLM」はここからも使えます。'
     :!aiCfg().key?'<b>Geminiが未接続です。</b><br>右上の ⚙ からAPIキーを登録すると使えます。'
-    :'質問を入力するか、上のボタンを押してください。<br><br><b>送る内容</b><br>・このページ … 今見ているページ（画像と文字）を毎回送ります<br>・本全体 … 本の全文を送って質問できます（EPUB・テキスト・文字のあるPDF）。全文はGoogleに一時保存して、続く質問を安くします<br>・なし … 本の内容を送らずに会話します<br><br>「要約」「解説」は送る内容の選択に従います。「翻訳」「絵・図の説明」はいつも表示中のページを使います。'}));
+    :'質問を入力するか、上のボタンを押してください。<br><br><b>送る内容</b><br>・このページ … 今見ているページ（画像と文字）を毎回送ります<br>・本全体 … 本の全体を送って質問できます。EPUB・テキストは文章を、PDFはファイルそのものを、画像の本はページをPDFにまとめて送ります（50MB・1000ページまで）。Googleに一時保存して、続く質問を安くします<br>・なし … 本の内容を送らずに会話します<br><br>「要約」「解説」は送る内容の選択に従います。「翻訳」「絵・図の説明」はいつも表示中のページを使います。'}));
 }
 function md(src){
   const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -276,9 +338,18 @@ async function sendChat(text,forceScope){
   const pending=addMsg('a','');setPending(pending,'準備中…');
   try{
     if(scope==='book'){
-      if(!r.hasText())throw new Error('この本は画像だけなので「本全体」は送れません。「このページ」に切り替えてください。');
       cache=a.cache?validCache():null;
-      if(!cache&&!(Chat.bookSent&&!a.cache)){
+      if(!cache&&!(Chat.bookSent&&!a.cache)&&r.kind==='pages'){
+        const fl=await bookFiles(c,msg=>setPending(pending,msg));
+        const fparts=[...fl.parts.map(f=>({type:'file',uri:f.uri,mime:f.mime})),{type:'text',text:`【上のPDFは本『${c.name}』の全${fl.pages}ページです。ページ順に並んでいます】`}];
+        const[t1]=tokRange(fl.pages);
+        if(a.cache){
+          setPending(pending,'Googleに保存しています…');
+          try{cache=await Gemini.createCache(a.key,model,systemPrompt(),fparts,a.ttl,c.name,{pages:fl.pages,chars:t1});created=true;ba.cache=cache;Store.save();chip=`📚 本全体（${fl.pages}ページ）をGoogleに保存して送信`}
+          catch(err){console.warn('cache',err);cache=null;toast('保存（キャッシュ）ができなかったため、通常の方法で送ります',4000)}
+        }
+        if(!cache){fparts.forEach(p=>p.book=true);parts.push(...fparts);Chat.bookSent=true;chip=`📚 本全体（${fl.pages}ページ）を送信`}
+      }else if(!cache&&!(Chat.bookSent&&!a.cache)){
         setPending(pending,'本文を取り出しています…');
         let t=await r.bookText(f=>setPending(pending,`本文を取り出しています… ${Math.round(f*100)}%`));
         if(!t)throw new Error('この本からは文字を取り出せませんでした（スキャンしたPDFなど）。「このページ」に切り替えると、表示中のページを画像で送れます。');
@@ -286,7 +357,7 @@ async function sendChat(text,forceScope){
         const bookPart=`【本の全文：『${c.name}』】\n\n${t}`;
         if(a.cache){
           setPending(pending,`本文（約${Math.round(t.length/1000)}千字）をGoogleに保存しています…`);
-          try{cache=await Gemini.createCache(a.key,model,systemPrompt(),bookPart,a.ttl,c.name);created=true;ba.cache=cache;Store.save();chip=`📚 本全体（約${Math.round(t.length/1000)}千字）をGoogleに保存して送信`}
+          try{cache=await Gemini.createCache(a.key,model,systemPrompt(),[{type:'text',text:bookPart}],a.ttl,c.name,{chars:t.length});created=true;ba.cache=cache;Store.save();chip=`📚 本全体（約${Math.round(t.length/1000)}千字）をGoogleに保存して送信`}
           catch(err){console.warn('cache',err);cache=null;toast('本文の保存（キャッシュ）ができなかったため、通常の方法で送ります',4000)}
         }
         if(!cache){parts.push({type:'text',text:bookPart,book:true});Chat.bookSent=true;chip=`📚 本全体（約${Math.round(t.length/1000)}千字）を送信`}
@@ -331,8 +402,10 @@ async function sendChat(text,forceScope){
       // the saved book text expired or was removed: fall back to sending it inline
       if(cache&&!acc&&err.name!=='AbortError'&&/cache|CachedContent|404|403/i.test(String(err.message))){
         ba.cache=null;cache=null;Store.save();
-        const t=await r.bookText();
-        Chat.msgs[Chat.msgs.length-1].parts.unshift({type:'text',text:`【本の全文：『${c.name}』】\n\n${t}`,book:true});Chat.bookSent=true;
+        const last=Chat.msgs[Chat.msgs.length-1];
+        if(r.kind==='pages'){const fl=await bookFiles(c);last.parts.unshift(...fl.parts.map(f=>({type:'file',uri:f.uri,mime:f.mime,book:true})))}
+        else{const t=await r.bookText();last.parts.unshift({type:'text',text:`【本の全文：『${c.name}』】\n\n${t}`,book:true})}
+        Chat.bookSent=true;
         await run(false);
       }else throw err;
     }

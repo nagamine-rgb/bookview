@@ -1,6 +1,6 @@
 [package]
 name = "bookview"
-version = "0.2.2"
+version = "0.3.0"
 description = "BookView - PDF / EPUB / 画像ビューア"
 edition = "2021"
 
@@ -22,6 +22,8 @@ walkdir = "2"
 base64 = "0.22"
 zip = { version = "2", default-features = false, features = ["deflate", "deflate64"] }
 encoding_rs = "0.8"
+reqwest = { version = "0.12", features = ["json"] }
+tokio = { version = "1", features = ["time"] }
 
 [profile.release]
 codegen-units = 1
