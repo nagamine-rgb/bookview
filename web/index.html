@@ -134,6 +134,68 @@ select.sel{font:inherit;color:var(--text);background:#131316;border:1px solid va
 .rframe{position:absolute;border:0;background:transparent}
 .errpg{display:flex;align-items:center;justify-content:center;background:#222!important;color:#bbb;font-size:13px;padding:20px;text-align:center}
 
+/* shelf */
+#shelfRoots{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.root{display:flex;align-items:center;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:2px 4px 2px 10px;font-size:12px;color:#cfcac0;max-width:100%}
+.root span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.root button{padding:0 6px;font-size:12px;color:var(--muted)}
+.shelfbar{display:flex;gap:8px;margin-bottom:12px}
+.shelfbar input{flex:1}
+.shelfbar select{width:auto}
+.sgroup{margin:14px 0 6px;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.sgroup::after{content:"";flex:1;height:1px;background:var(--line)}
+.shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:18px 14px}
+.book{cursor:pointer;min-width:0}
+.book .cv{aspect-ratio:7/10;background:#1f1f24;border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px;position:relative;box-shadow:0 4px 14px #0006;transition:transform .12s}
+.book:hover .cv{transform:translateY(-3px);border-color:#55555e}
+.book .cv img{width:100%;height:100%;object-fit:cover;display:block}
+.book .cv .kd{position:absolute;left:5px;top:5px;font-size:10px;background:#000a;color:#ddd;padding:1px 5px;border-radius:4px}
+.book .cv .pr{position:absolute;left:0;right:0;bottom:0;height:4px;background:#0008}
+.book .cv .pr i{display:block;height:100%;background:var(--accent)}
+.book .bt{font-size:12px;margin-top:6px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-all}
+body:not([data-view=home]) .only-home{display:none!important}
+body.hasShelf #drop{padding:14px 16px;display:flex;align-items:center;gap:14px;text-align:left}
+body.hasShelf #drop h1{font-size:15px;margin:0}body.hasShelf #drop p,body.hasShelf #drop .fmt{display:none}body.hasShelf #drop .btns{margin-left:auto}body.hasShelf #drop .btns button{padding:6px 12px}
+/* AI panel */
+#aiResize{width:5px;cursor:col-resize;background:var(--line);flex:none}
+#aiResize:hover{background:var(--accent)}
+#ai{width:380px;flex:none;background:var(--panel);display:flex;flex-direction:column;min-height:0}
+.aihead{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line);align-items:center}
+.aihead select{flex:1;min-width:0;padding:5px 7px;font-size:12px}
+.aiscope{display:flex;gap:2px;align-items:center;padding:6px 8px 0;font-size:12px;color:var(--muted)}
+.aiscope span{margin-right:4px}
+.aiscope button{font-size:12px;padding:3px 8px;border-color:var(--line)}
+.aiquick{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
+.aiquick button{font-size:12px;padding:3px 8px;border-color:var(--line);color:#d6d2c9}
+#aiLog{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px}
+.msg{border-radius:10px;padding:8px 11px;font-size:13px;line-height:1.7;word-break:break-word}
+.msg.u{background:#2a2620;align-self:flex-end;max-width:92%;white-space:pre-wrap}
+.msg.a{background:#18181c;border:1px solid var(--line)}
+.msg.err{border-color:#6b3530;color:#f0b0a8}
+.msg .chip{display:inline-block;font-size:11px;color:var(--accent);background:#1a1712;border:1px solid #4a3c22;border-radius:5px;padding:0 6px;margin-bottom:4px;white-space:nowrap}
+.msg .meta{font-size:11px;color:var(--muted);margin-top:4px;display:flex;gap:8px;align-items:center}
+.msg .meta button{font-size:11px;padding:0 6px;color:var(--muted)}
+.msg p{margin:0 0 .6em}.msg p:last-child{margin-bottom:0}
+.msg ul,.msg ol{margin:.2em 0 .6em;padding-left:1.4em}
+.msg h3,.msg h4{margin:.6em 0 .3em;font-size:14px}
+.msg code{background:#26262c;border-radius:4px;padding:0 4px;font-size:12px}
+.msg pre{background:#111114;border-radius:7px;padding:8px;overflow:auto;white-space:pre}
+.aiin{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);align-items:flex-end}
+.aiin textarea{flex:1;resize:none;font-size:13px;max-height:160px}
+.aiin button{padding:8px 12px}
+.aibtn{font-weight:700;letter-spacing:.03em}
+.aiempty{color:var(--muted);font-size:12px;line-height:1.8;padding:4px}
+.aiempty b{color:var(--text)}
+.prov{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
+.prov h3{margin:0 0 8px;font-size:13px;display:flex;align-items:center;gap:8px}
+.prov h3 a{font-size:11px;color:var(--accent);font-weight:400;margin-left:auto}
+.prov .row{display:flex;gap:6px;align-items:center;margin-top:6px}
+.prov .row>*{flex:1}
+.prov .row button{flex:none;border-color:var(--line);font-size:12px}
+.prov .st{font-size:12px;color:var(--muted);margin-top:6px}
+.prov .st.ok{color:#8fd08a}.prov .st.ng{color:#f0a49a}
+input[type=password]{font:inherit;color:var(--text);background:#131316;border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%}
+@media (max-width:900px){#ai{position:absolute;right:0;top:0;bottom:0;z-index:16;box-shadow:-8px 0 24px #0008}#aiResize{display:none!important}}
 /* modal, toast, busy */
 #modal{position:fixed;inset:0;background:#000a;display:flex;align-items:center;justify-content:center;z-index:100;padding:16px}
 #modal .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(440px,100%);max-height:86vh;overflow:auto;box-shadow:0 20px 60px #000a}
@@ -185,7 +247,9 @@ select.sel{font:inherit;color:var(--text);background:#131316;border:1px solid va
       <button data-act="panel" id="b-panel" title="目次・サムネイル・しおり（T）">${side}</button>
       <button data-act="full" title="全画面（F）">${full}</button>
       <button data-act="help" title="操作方法">?</button>
+      <button data-act="ai" id="b-ai" class="aibtn" title="AIチャット（A）">AI</button>
     </div>
+    <button data-act="aiSettings" class="only-home" title="AIの接続設定">AI設定</button>
   </header>
   <div id="main">
     <section id="home">
@@ -198,6 +262,14 @@ select.sel{font:inherit;color:var(--text);background:#131316;border:1px solid va
             <button data-act="folder">${folder}フォルダを選ぶ</button>
           </div>
           <div class="fmt">PDF ／ EPUB ／ ZIP・CBZ（画像入り） ／ JPG・PNG・BMP・GIF・WebP ／ 画像の入ったフォルダ</div>
+        </div>
+        <div class="sec" id="shelfSec">
+          <h2>本棚 <span class="cnt" id="scnt"></span>
+            <span class="tools"><button data-act="shelfAdd">＋ 本棚にフォルダを追加</button><button data-act="shelfRescan" id="b-rescan">↻ 再読み込み</button></span>
+          </h2>
+          <div id="shelfRoots"></div>
+          <div class="shelfbar"><input type="text" id="shelfQ" placeholder="本棚を検索"><select id="shelfSort" class="sel"><option value="name">名前順</option><option value="recent">最近読んだ順</option><option value="new">新しいファイル順</option></select></div>
+          <div id="shelf"></div>
         </div>
         <div class="sec">
           <h2>最近読んだ本 <span class="cnt" id="rcnt"></span>
@@ -227,6 +299,26 @@ select.sel{font:inherit;color:var(--text);background:#131316;border:1px solid va
         <div id="pbody"></div>
       </aside>
       <div id="stage" tabindex="-1"></div>
+      <div id="aiResize" hidden></div>
+      <aside id="ai" hidden>
+        <div class="aihead">
+          <select id="aiModel" class="sel" title="使うAIモデル"></select>
+          <button data-act="aiSettings" title="AIの接続設定">⚙</button>
+          <button data-act="aiClear" title="会話をリセット">↺</button>
+          <button data-act="ai" title="閉じる">✕</button>
+        </div>
+        <div class="aiscope"><span>送る内容</span><button data-scope="page">このページ</button><button data-scope="book">本全体</button><button data-scope="none">なし</button></div>
+        <div class="aiquick">
+          <button data-q="sum">要約</button><button data-q="tr">翻訳</button><button data-q="exp">解説</button><button data-q="img">絵・図の説明</button>
+          <button data-act="lens" title="表示中のページ画像をコピーして Google レンズを開きます">画像検索</button>
+          <button data-act="nblm" title="NotebookLM に本や会話を渡します">NotebookLM</button>
+        </div>
+        <div id="aiLog"></div>
+        <div class="aiin">
+          <textarea id="aiText" rows="3" placeholder="この本について質問（Enterで送信・Shift+Enterで改行）"></textarea>
+          <button id="aiSend" class="primary">送信</button>
+        </div>
+      </aside>
     </section>
   </div>
   <footer id="foot">
@@ -305,7 +397,7 @@ function decodeFileName(bytes){
 const Store={
   data:{books:{},prefs:{},folders:[]},
   load(){try{const s=localStorage.getItem('bookview-data');if(s){const d=JSON.parse(s);this.data={books:d.books||{},prefs:d.prefs||{},folders:d.folders||[]}}}catch(e){}},
-  save(){try{localStorage.setItem('bookview-data',JSON.stringify(this.data))}catch(e){}},
+  save(){const j=JSON.stringify(this.data);try{localStorage.setItem('bookview-data',j)}catch(e){}if(window.__TAURI__&&window.__TAURI__.core)window.__TAURI__.core.invoke('store_save',{json:j}).catch(()=>{})},
   _t:0,saveSoon(){clearTimeout(this._t);this._t=setTimeout(()=>this.save(),400)},
 };
 Store.load();
@@ -948,6 +1040,7 @@ async function startReader(o){
   let meta=books[o.key];
   const isNew=!meta;
   if(!meta)meta=books[o.key]={bookmarks:[],opts:{}};
+  if(App.openingPath){meta.path=App.openingPath;App.openingPath=null}
   meta.name=o.name;meta.type=o.type;meta.t=Date.now();meta.bookmarks=meta.bookmarks||[];meta.opts=meta.opts||{};
   const P=Store.data.prefs;
   const opts=Object.assign({dir:'ltr',spread:false,cover:true,fit:'page'},o.defaults,meta.opts,{fontScale:P.fontScale||1,theme:P.theme||'light',zoom:1});
@@ -1045,7 +1138,7 @@ const ACTIONS={
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=ACTIONS[b.dataset.act];if(f){e.preventDefault();f()}b.blur()});
 
 $('#fileIn').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)handleFiles(fs,false)});
-$('#dirIn').addEventListener('change',e=>{const fs=[...e.target.files];e.target.value='';if(fs.length)handleFiles(fs,true)});
+$('#dirIn').addEventListener('change',e=>{if(typeof Shelf!=='undefined'&&Shelf.pickForWeb)return;const fs=[...e.target.files];e.target.value='';if(fs.length)handleFiles(fs,true)});
 
 /* seek bar */
 let seeking=false;
@@ -1090,6 +1183,7 @@ function onKey(e){
     case's':case'S':ACTIONS.spread();break;
     case'd':case'D':ACTIONS.dir();break;
     case't':case'T':togglePanel();break;
+    case'a':case'A':ACTIONS.ai();break;
     case'w':case'W':if(r.kind==='pages')ACTIONS.fit();break;
     case'Enter':toggleUI();break;
     case'+':case'=':case';':ACTIONS.zoomIn();break;
@@ -1364,7 +1458,7 @@ function deleteBookmark(b,meta){
 function openBookmarkItem(it){
   if(App.cur&&App.cur.key===it.key)return gotoBookmark(it.b);
   App.pendingBm={key:it.key,pos:it.b.pos};
-  reopenHint(it.key,it.meta,it.b);
+  reopenBook(it.key,it.meta,it.b);
 }
 function gotoBookmark(b){
   const r=App.cur.reader;let p;
@@ -1381,11 +1475,12 @@ function renderHomeBm(){
 }
 function renderHome(){
   renderHomeBm();
+  if(window.renderShelf)renderShelf();
   const box=$('#recent');
   const list=Object.entries(Store.data.books).sort((a,b)=>(b[1].t||0)-(a[1].t||0));
   $('#rcnt').textContent=list.length?`${list.length}冊`:'';
   if(!list.length){box.replaceChildren(h('div',{class:'empty'},'まだありません。開いた本はここに記録され、次に同じファイルを開くと続きから読めます。'));return}
-  box.replaceChildren(...list.slice(0,60).map(([key,m])=>h('div',{class:'card',title:m.name,onclick:()=>{App.pendingBm=null;reopenHint(key,m)}},
+  box.replaceChildren(...list.slice(0,60).map(([key,m])=>h('div',{class:'card',title:m.name,onclick:()=>{App.pendingBm=null;reopenBook(key,m)}},
     h('div',{class:'nm'},m.name||'(無題)'),
     h('div',{class:'meta'},h('span',{class:'badge'},m.type||''),h('span',{},`${Math.round((m.progress||0)*100)}%`),m.bookmarks&&m.bookmarks.length?h('span',{},`しおり ${m.bookmarks.length}`):null,h('span',{style:'margin-left:auto'},m.t?fmtDate(m.t):'')),
     h('div',{class:'bar-p'},h('i',{style:`width:${Math.round((m.progress||0)*100)}%`})),
@@ -1423,13 +1518,14 @@ const KEYS=[
   ['W','表示サイズ（全体→幅→高さ）'],
   ['+ / − / 0','拡大・縮小・元に戻す（EPUBは文字サイズ）'],
   ['F / Enter','全画面 ／ バーを隠す'],
+  ['A','AIチャットを開く・閉じる'],
 ];
 function keysEl(){return h('div',{class:'keys'},KEYS.flatMap(([k,d])=>[h('div',{},...k.split(' / ').flatMap((x,i)=>[i?' / ':null,h('kbd',{},x)])),h('span',{},d)]))}
 $('#homeQ').addEventListener('input',e=>{homeQuery=e.target.value;renderHomeBm()});
 $('#keys').replaceWith(Object.assign(keysEl(),{id:'keys'}));
 
 window.addEventListener('unhandledrejection',e=>{console.error(e.reason)});
-showView('home');
 </script>
+<script src="ext.js"></script>
 </body>
 </html>
