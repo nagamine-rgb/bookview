@@ -513,8 +513,8 @@ function decodeFileName(bytes){
 const Store={
   data:{books:{},prefs:{},folders:[]},
   load(){try{const s=localStorage.getItem('bookview-data');if(s){const d=JSON.parse(s);this.data={books:d.books||{},prefs:d.prefs||{},folders:d.folders||[]}}}catch(e){}},
-  save(){const j=JSON.stringify(this.data);try{localStorage.setItem('bookview-data',j)}catch(e){}if(window.__TAURI__&&window.__TAURI__.core)window.__TAURI__.core.invoke('store_save',{json:j}).catch(()=>{})},
-  _t:0,saveSoon(){clearTimeout(this._t);this._t=setTimeout(()=>this.save(),400)},
+  save(){clearTimeout(this._t);const j=JSON.stringify(this.data);if(window.__TAURI__&&window.__TAURI__.core){window.__TAURI__.core.invoke('store_save',{json:j}).catch(()=>{});return}try{localStorage.setItem('bookview-data',j)}catch(e){}},
+  _t:0,saveSoon(){clearTimeout(this._t);this._t=setTimeout(()=>this.save(),1500)},
 };
 Store.load();
 addEventListener('pagehide',()=>Store.save());
@@ -603,6 +603,9 @@ class PdfSource{
     return c;
   }
   async _render(i,w,hh,dpr){
+    this.busy=(this.busy||0)+1;try{return await this._render2(i,w,hh,dpr)}finally{this.busy--}
+  }
+  async _render2(i,w,hh,dpr){
     const pg=await this.page(i);const v1=pg.getViewport({scale:1});
     let scale=hh*dpr/v1.height;const maxPx=16e6;
     if(v1.width*v1.height*scale*scale>maxPx)scale=Math.sqrt(maxPx/(v1.width*v1.height));
@@ -616,6 +619,7 @@ class PdfSource{
   prefetch(i,w,hh){this.draw(i,w,hh).catch(()=>{})}
   thumb(i,tw){
     const job=this.thq.then(async()=>{
+      while(this.busy>0&&!this.dead)await sleep(60);
       if(this.dead)return null;
       const pg=await this.page(i);const v1=pg.getViewport({scale:1});
       const vp=pg.getViewport({scale:tw*1.6/v1.width});
@@ -663,7 +667,7 @@ class PageReader{
     if(typeof pos==='number')this.pos=clamp(pos|0,0,this.n-1);
     if(this.src.loadToc)this.toc=await this.src.loadToc();
     await this.render();
-    if(this.src.scan)this.src.scan().then(()=>{if(this.dead||!this.opts.spread)return;const before=this.spreads[this.si].join();this.build();if(this.spreads[this.si].join()!==before)this.render()});
+    if(this.src.scan&&this.opts.spread)this.src.scan().then(()=>{if(this.dead||!this.opts.spread)return;const before=this.spreads[this.si].join();this.build();if(this.spreads[this.si].join()!==before)this.render()});
   }
   async render(){
     const tok=++this.tok,o=this.opts;
@@ -1092,8 +1096,8 @@ function openImages(files,name,dir){
   return startReader({key:`img:${dir||name}:${files.length}:${size}`,name,type:files.length>1?'フォルダ':'画像',defaults:{dir:'rtl',spread:wide&&files.length>1},
     create:(st,o)=>new PageReader(new ImageSource(entries),st,o)});
 }
-async function openZip(file){
-  const zip=await JSZip.loadAsync(file,{decodeFileName});
+async function openZip(file,zip){
+  zip=zip||await JSZip.loadAsync(file,{decodeFileName});
   const mt=zip.file('mimetype');
   if(mt&&(await mt.async('string')).includes('epub'))return openEpub(file,zip);
   const txts=Object.values(zip.files).filter(z=>!z.dir&&extOf(z.name)==='txt'&&!z.name.includes('__MACOSX'));
@@ -1121,9 +1125,9 @@ function loadPack(n){return packs[n]||(packs[n]=fetch(new URL(`lib/${n}.json`,lo
 const b64u8=s=>{const b=atob(s),u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);return u};
 class PackCMapFactory{constructor(){}async fetch({name}){const d=await loadPack('cmaps');if(!d[name])throw new Error('CMap not found: '+name);return{cMapData:b64u8(d[name]),compressionType:1}}}
 class PackFontFactory{constructor(){}async fetch({filename}){const d=await loadPack('standard_fonts');if(!d[filename])throw new Error('Font not found: '+filename);return b64u8(d[filename])}}
-async function openPdf(file){
-  const data=new Uint8Array(await file.arrayBuffer());
-  const task=pdfjsLib.getDocument({data,cMapUrl:'packed/',cMapPacked:true,standardFontDataUrl:'packed/',CMapReaderFactory:PackCMapFactory,StandardFontDataFactory:PackFontFactory,useWorkerFetch:false,isEvalSupported:false});
+async function openPdf(file,src){
+  src=src||{data:new Uint8Array(await file.arrayBuffer())};
+  const task=pdfjsLib.getDocument({...src,cMapUrl:'packed/',cMapPacked:true,standardFontDataUrl:'packed/',CMapReaderFactory:PackCMapFactory,StandardFontDataFactory:PackFontFactory,useWorkerFetch:false,isEvalSupported:false});
   task.onPassword=async(update,reason)=>{busy(false);const pw=await askPassword(reason===2);if(pw==null){task.destroy();return}busy('読み込み中…');update(pw)};
   let pdf;
   try{pdf=await task.promise}catch(e){if(/destroy|cancel/i.test(String(e&&e.message)))return;throw e}

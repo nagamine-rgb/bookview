@@ -23,7 +23,12 @@ function fillModelSelect(){
   for(const m of aiModels())sel.append(h('option',{value:m},m));
   sel.value=aiModel();
 }
-$('#aiModel').addEventListener('change',()=>{aiCfg().model=$('#aiModel').value;Store.saveSoon();updatePreview()});
+$('#aiModel').addEventListener('change',()=>{
+  aiCfg().model=$('#aiModel').value;Store.saveSoon();
+  const b=bookAi();
+  if(b&&b.cache&&b.cache.model!==aiModel()){const old=b.cache;b.cache=null;Store.saveSoon();Gemini.deleteCache(aiCfg().key,old.name).then(()=>toast('モデルを変えたので、前のモデル用に保存した本文を削除しました',3500)).catch(()=>{})}
+  updatePreview();
+});
 // storage price for cached tokens (USD per 1M tokens per hour)
 const storageRate=m=>/pro/.test(m)?4.5:1.0;
 const USDJPY=150;
@@ -267,7 +272,7 @@ async function sendChat(text,forceScope){
   const model=aiModel();
   if(Chat.key!==c.key)chatReset();
   const scope=forceScope||aiScope(),r=c.reader,ba=bookAi();
-  const parts=[];let chip='',cache=null;
+  const parts=[];let chip='',cache=null,created=false;
   const pending=addMsg('a','');setPending(pending,'準備中…');
   try{
     if(scope==='book'){
@@ -281,7 +286,7 @@ async function sendChat(text,forceScope){
         const bookPart=`【本の全文：『${c.name}』】\n\n${t}`;
         if(a.cache){
           setPending(pending,`本文（約${Math.round(t.length/1000)}千字）をGoogleに保存しています…`);
-          try{cache=await Gemini.createCache(a.key,model,systemPrompt(),bookPart,a.ttl,c.name);ba.cache=cache;Store.save();chip=`📚 本全体（約${Math.round(t.length/1000)}千字）をGoogleに保存して送信`}
+          try{cache=await Gemini.createCache(a.key,model,systemPrompt(),bookPart,a.ttl,c.name);created=true;ba.cache=cache;Store.save();chip=`📚 本全体（約${Math.round(t.length/1000)}千字）をGoogleに保存して送信`}
           catch(err){console.warn('cache',err);cache=null;toast('本文の保存（キャッシュ）ができなかったため、通常の方法で送ります',4000)}
         }
         if(!cache){parts.push({type:'text',text:bookPart,book:true});Chat.bookSent=true;chip=`📚 本全体（約${Math.round(t.length/1000)}千字）を送信`}
@@ -332,7 +337,7 @@ async function sendChat(text,forceScope){
       }else throw err;
     }
     if(!acc)acc='（応答が空でした）';
-    if(cache&&cache.expire-Date.now()<a.ttl*60000/2){Gemini.extendCache(a.key,cache.name,a.ttl).then(exp=>{cache.expire=exp;Store.saveSoon();updatePreview()}).catch(()=>{})}
+    if(cache&&!created){Gemini.extendCache(a.key,cache.name,a.ttl).then(exp=>{cache.expire=exp;Store.saveSoon();updatePreview()}).catch(()=>{})}
   }catch(err){
     if(err.name==='AbortError')acc+=acc?'\n\n（停止しました）':'（停止しました）';
     else{out.classList.add('err');acc+=(acc?'\n\n':'')+'エラー: '+(err.message||err)+hintFor(err)}
@@ -373,7 +378,7 @@ ACTIONS.aiClear=()=>{chatReset();toast('会話をリセットしました（Goog
     const r=await orig(o);
     const c=App.cur;
     if(c&&Chat.key!==c.key){chatReset();if(!$('#ai').hidden){fillModelSelect();setScope(aiScope())}}
-    if(c&&!c.meta.thumb)makeBookThumb(c).catch(()=>{});
+    if(c&&!c.meta.thumb&&!c.meta.hasThumb)makeBookThumb(c).catch(()=>{});
     return r;
   };
   const origNav=afterNav;
@@ -386,7 +391,10 @@ async function makeBookThumb(c){
   else if(r.ep.zip){const z=await epubCoverEntry(r.ep.zip);if(z)src=new Blob([await z.async('arraybuffer')],{type:MIME[extOf(z.name)]||''})}
   if(!src)src=textCover(c.name);
   const blob=await toThumb(src,120);if(!blob)return;
-  c.meta.thumb='data:image/jpeg;base64,'+await blobB64(blob);Store.saveSoon();
+  const b64=await blobB64(blob);
+  if(isNative){await invoke('thumb_put',{key:'bk'+fnv(c.key),b64});c.meta.hasThumb=true;bookThumbs.set(c.key,Promise.resolve(URL.createObjectURL(blob)))}
+  else c.meta.thumb='data:image/jpeg;base64,'+b64;
+  Store.saveSoon();
 }
 
 /* ---- settings (Gemini only) ---- */

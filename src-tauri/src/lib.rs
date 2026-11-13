@@ -2,6 +2,8 @@ use base64::Engine;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
+use std::io::{Read, Seek, SeekFrom};
+use std::sync::Mutex;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
 use tauri::{AppHandle, Emitter, Manager};
@@ -155,6 +157,101 @@ async fn read_file(path: String) -> Result<tauri::ipc::Response, String> {
     Ok(tauri::ipc::Response::new(data))
 }
 
+
+/* ---------- archives & partial reads (avoid loading whole files into the UI) ---------- */
+type Archive = zip::ZipArchive<std::io::BufReader<fs::File>>;
+static ARCHIVES: Mutex<Vec<(String, Archive)>> = Mutex::new(Vec::new());
+
+fn with_archive<T>(path: &str, f: impl FnOnce(&mut Archive) -> Result<T, String>) -> Result<T, String> {
+    let mut cache = ARCHIVES.lock().map_err(|e| e.to_string())?;
+    let pos = cache.iter().position(|(p, _)| p == path);
+    let idx = match pos {
+        Some(i) => i,
+        None => {
+            let file = fs::File::open(path).map_err(|e| format!("ファイルを開けません: {e}"))?;
+            let ar = zip::ZipArchive::new(std::io::BufReader::new(file)).map_err(|e| format!("ZIPを読めません: {e}"))?;
+            if cache.len() >= 4 {
+                cache.remove(0);
+            }
+            cache.push((path.to_string(), ar));
+            cache.len() - 1
+        }
+    };
+    f(&mut cache[idx].1)
+}
+
+fn decode_name(raw: &[u8]) -> String {
+    match std::str::from_utf8(raw) {
+        Ok(s) => s.to_string(),
+        Err(_) => encoding_rs::SHIFT_JIS.decode(raw).0.into_owned(),
+    }
+}
+
+#[derive(Serialize)]
+struct ZipEntry {
+    i: usize,
+    name: String,
+    size: u64,
+    dir: bool,
+}
+
+#[tauri::command]
+async fn zip_list(path: String) -> Result<Vec<ZipEntry>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        // reopen so a changed file is not served from a stale cache
+        if let Ok(mut c) = ARCHIVES.lock() {
+            c.retain(|(p, _)| p != &path);
+        }
+        with_archive(&path, |ar| {
+            let mut v = Vec::with_capacity(ar.len());
+            for i in 0..ar.len() {
+                let f = ar.by_index_raw(i).map_err(|e| e.to_string())?;
+                v.push(ZipEntry { i, name: decode_name(f.name_raw()), size: f.size(), dir: f.is_dir() });
+            }
+            Ok(v)
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn zip_read(path: String, index: usize) -> Result<tauri::ipc::Response, String> {
+    let data = tauri::async_runtime::spawn_blocking(move || {
+        with_archive(&path, |ar| {
+            let mut f = ar.by_index(index).map_err(|e| format!("ZIP内のファイルを読めません: {e}"))?;
+            let mut buf = Vec::with_capacity(f.size() as usize);
+            f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
+            Ok(buf)
+        })
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(data))
+}
+
+#[tauri::command]
+async fn read_range(path: String, offset: u64, length: u64) -> Result<tauri::ipc::Response, String> {
+    let data = tauri::async_runtime::spawn_blocking(move || -> Result<Vec<u8>, String> {
+        let mut f = fs::File::open(&path).map_err(|e| e.to_string())?;
+        f.seek(SeekFrom::Start(offset)).map_err(|e| e.to_string())?;
+        let mut buf = vec![0u8; length as usize];
+        let mut got = 0;
+        while got < buf.len() {
+            let n = f.read(&mut buf[got..]).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            got += n;
+        }
+        buf.truncate(got);
+        Ok(buf)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(data))
+}
+
 #[derive(Serialize)]
 struct FileStat {
     exists: bool,
@@ -187,7 +284,7 @@ fn store_load(app: AppHandle) -> Result<Option<String>, String> {
 }
 
 #[tauri::command]
-fn store_save(app: AppHandle, json: String) -> Result<(), String> {
+async fn store_save(app: AppHandle, json: String) -> Result<(), String> {
     let f = data_file(&app)?;
     let tmp = f.with_extension("json.tmp");
     fs::write(&tmp, json).map_err(|e| e.to_string())?;
@@ -292,6 +389,9 @@ pub fn run() {
             scan_library,
             list_images,
             read_file,
+            zip_list,
+            zip_read,
+            read_range,
             stat_path,
             store_load,
             store_save,

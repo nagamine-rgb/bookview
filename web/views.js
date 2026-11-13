@@ -3,6 +3,16 @@
 
 const relTime=t=>{if(!t)return'';const d=(Date.now()-t)/1000;if(d<3600)return`${Math.max(1,Math.round(d/60))}分前`;if(d<86400)return`${Math.round(d/3600)}時間前`;if(d<86400*7)return`${Math.round(d/86400)}日前`;return fmtDate(t).split(' ')[0]};
 const thumbCache=new Map();
+const bookThumbs=new Map();
+// fills an <img> (or a background) with a book's small cover; on the app it is read from the cover cache
+function setThumb(el,key,m,bg){
+  const put=u=>{if(bg)el.style.backgroundImage=`url("${u}")`;else el.src=u};
+  put(thumbOf(m));
+  if(!isNative||!m.hasThumb)return el;
+  if(!bookThumbs.has(key))bookThumbs.set(key,invoke('thumb_get',{key:'bk'+fnv(key)}).then(b=>b?URL.createObjectURL(new Blob([b64u8(b)],{type:'image/jpeg'})):null).catch(()=>null));
+  bookThumbs.get(key).then(u=>{if(u)put(u)});
+  return el;
+}
 function thumbOf(m){
   if(m.thumb)return m.thumb;
   const k=m.name||'';if(!thumbCache.has(k))thumbCache.set(k,textCover(k).toDataURL('image/jpeg',0.8));
@@ -19,7 +29,7 @@ function renderHome(){
   else cont.replaceChildren(...books.slice(0,6).map(([key,m])=>{
     const pr=Math.round((m.progress||0)*100);
     return h('div',{class:'book',title:m.name,onclick:()=>{App.pendingBm=null;if(App.cur&&App.cur.key===key)showView('reader');else reopenBook(key,m)}},
-      h('div',{class:'cv'},h('img',{src:thumbOf(m),alt:'',draggable:'false'}),h('span',{class:'kd'},m.type||''),h('div',{class:'pr'},h('i',{style:`width:${pr}%`}))),
+      h('div',{class:'cv'},setThumb(h('img',{alt:'',draggable:'false'}),key,m),h('span',{class:'kd'},m.type||''),h('div',{class:'pr'},h('i',{style:`width:${pr}%`}))),
       h('div',{class:'bt'},m.name||'(無題)'),h('div',{class:'meta2'},`${pr}%・${relTime(m.t)}`));
   }));
   // newest on the shelf
@@ -35,7 +45,7 @@ function renderHome(){
   const marks=allBookmarks().sort((a,b)=>(b.b.t||0)-(a.b.t||0)).slice(0,5);
   if(!marks.length)mk.replaceChildren(h('div',{class:'empty'},'しおりはまだありません。本を読みながら B キーで追加できます。'));
   else mk.replaceChildren(...marks.map(it=>h('div',{class:'mk',onclick:()=>openBookmarkItem(it)},
-    h('div',{class:'th0',style:`background-image:url("${thumbOf(it.meta)}")`}),
+    setThumb(h('div',{class:'th0'}),it.key,it.meta,true),
     h('div',{class:'tx'},h('b',{},it.b.label),h('span',{},(Folders.get(it.b.folder)?Folders.path(it.b.folder):'未分類')+(it.b.note?'　'+it.b.note:''))))));
   // records
   const box=$('#recent');
@@ -136,7 +146,7 @@ function renderShelf(){
   }
   box.replaceChildren(...out);
 }
-$('#shelfQ').addEventListener('input',()=>renderShelf());
+{let t=0;$('#shelfQ').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(renderShelf,180)})}
 $('#shelfSort').addEventListener('change',()=>{Store.data.prefs.shelfSort=$('#shelfSort').value;Store.saveSoon();renderShelf()});
 function setShelfSize(v){
   v=clamp(Math.round(v/10)*10,90,280);const P=Store.data.prefs;if(P.shelfSize===v)return;P.shelfSize=v;Store.saveSoon();
@@ -205,7 +215,7 @@ function renderBmView(){
   const groups=new Map();
   for(const it of list){if(!groups.has(it.key))groups.set(it.key,[]);groups.get(it.key).push(it)}
   box.replaceChildren(...[...groups.values()].sort((a,b)=>natSort(a[0].meta.name||'',b[0].meta.name||'')).map(g=>h('div',{class:'bmg'},
-    h('div',{class:'gh',title:'この本を開く',onclick:()=>{App.pendingBm=null;if(App.cur&&App.cur.key===g[0].key)showView('reader');else reopenBook(g[0].key,g[0].meta)}},h('div',{class:'th0',style:`background-image:url("${thumbOf(g[0].meta)}")`}),h('b',{},g[0].meta.name||'(無題)'),h('span',{},`${g.length}件`)),
+    h('div',{class:'gh',title:'この本を開く',onclick:()=>{App.pendingBm=null;if(App.cur&&App.cur.key===g[0].key)showView('reader');else reopenBook(g[0].key,g[0].meta)}},setThumb(h('div',{class:'th0'}),g[0].key,g[0].meta,true),h('b',{},g[0].meta.name||'(無題)'),h('span',{},`${g.length}件`)),
     ...g.sort((a,b)=>posKey(a.b.pos)-posKey(b.b.pos)).map(it=>itemEl(it,false)))));
 }
 $('#homeQ').addEventListener('input',e=>{homeQuery=e.target.value;renderBmView()});
@@ -216,6 +226,8 @@ $('#bmGroup').addEventListener('change',()=>renderBmView());
   if(isNative){
     try{const s=await invoke('store_load');if(s){const d=JSON.parse(s);Store.data={books:d.books||{},prefs:d.prefs||{},folders:d.folders||[]}}}catch(e){console.warn(e)}
     document.body.classList.add('native');
+    for(const[k,m]of Object.entries(Store.data.books))if(m.thumb&&m.thumb.startsWith('data:')){const b64=m.thumb.split(',')[1];delete m.thumb;m.hasThumb=true;invoke('thumb_put',{key:'bk'+fnv(k),b64}).catch(()=>{})}
+    Store.saveSoon();
   }
   if(Store.data.prefs.shelfSort)$('#shelfSort').value=Store.data.prefs.shelfSort;
   showView('home');

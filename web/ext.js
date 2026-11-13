@@ -12,6 +12,32 @@ async function nativeRead(path){
   if(ArrayBuffer.isView(r))return new Uint8Array(r.buffer,r.byteOffset,r.byteLength);
   return Uint8Array.from(r);
 }
+const toU8=r=>r instanceof ArrayBuffer?new Uint8Array(r):ArrayBuffer.isView(r)?new Uint8Array(r.buffer,r.byteOffset,r.byteLength):Uint8Array.from(r);
+// A JSZip-compatible view of a ZIP/EPUB on disk: entries are read one at a time by the app, never the whole file
+async function nativeZip(path){
+  const list=await invoke('zip_list',{path});
+  const files={};
+  const u8b64=u=>{let s='';for(let i=0;i<u.length;i+=0x8000)s+=String.fromCharCode.apply(null,u.subarray(i,i+0x8000));return btoa(s)};
+  for(const e of list){
+    const read=async()=>toU8(await invoke('zip_read',{path,index:e.i}));
+    files[e.name]={name:e.name,dir:e.dir,_data:{uncompressedSize:e.size},async:async type=>{
+      const u=await read();
+      if(type==='string')return new TextDecoder('utf-8').decode(u);
+      if(type==='arraybuffer')return u.buffer.byteLength===u.byteLength?u.buffer:u.slice().buffer;
+      if(type==='blob')return new Blob([u]);
+      if(type==='base64')return u8b64(u);
+      return u;
+    }};
+  }
+  return{files,file(n){return files[n]||null},native:true};
+}
+// pdf.js reads only the byte ranges it needs
+function nativePdfSource(path,size){
+  class Range extends pdfjsLib.PDFDataRangeTransport{
+    requestDataRange(begin,end){invoke('read_range',{path,offset:begin,length:end-begin}).then(b=>this.onDataRange(begin,toU8(b))).catch(e=>console.error('range',e))}
+  }
+  return{range:new Range(size,null),length:size,rangeChunkSize:512*1024,disableAutoFetch:true,disableStream:true};
+}
 async function nativeFile(path){const u=await nativeRead(path);const f=new File([u],pbase(path));f.relPath=f.name;return f}
 function openExternal(url){
   if(isNative)return invoke('open_url',{url}).catch(e=>toast('開けませんでした: '+e));
@@ -31,6 +57,18 @@ async function openPath(path,isDir){
   try{
     if(isDir==null){const st=await invoke('stat_path',{path});if(!st.exists)throw new Error('見つかりません: '+path);isDir=st.is_dir}
     if(isDir){busy('読み込み中…');try{await openNativeImageDir(path)}finally{busy(false)}return}
+    const ext=extOf(path),name=pbase(path);
+    if(['pdf','zip','cbz','epub'].includes(ext)){
+      busy('読み込み中…');
+      try{
+        const st=await invoke('stat_path',{path});
+        const pf={name,size:st.size};
+        App.openingPath=path;
+        if(ext==='pdf')await openPdf(pf,nativePdfSource(path,st.size));
+        else{const z=await nativeZip(path);if(ext==='epub')await openEpub(pf,z);else await openZip(pf,z)}
+      }finally{busy(false);App.openingPath=null}
+      return;
+    }
     busy('読み込み中…');
     let f;try{f=await nativeFile(path)}finally{busy(false)}
     App.openingPath=path;
@@ -138,11 +176,11 @@ async function makeCover(e,ck){
     if(e.files)src=e.files[0];
     else{const l=(await invoke('list_images',{dir:e.path})).sort((a,b)=>natSort(a.name,b.name));if(l[0])src=new Blob([await nativeRead(l[0].path)])}
   }else if(e.kind==='pdf'){
-    const pdf=await pdfjsLib.getDocument({data:await bytes(),cMapUrl:'packed/',cMapPacked:true,standardFontDataUrl:'packed/',CMapReaderFactory:PackCMapFactory,StandardFontDataFactory:PackFontFactory,useWorkerFetch:false,isEvalSupported:false}).promise;
+    const pdf=await pdfjsLib.getDocument({...(e.file?{data:await bytes()}:nativePdfSource(e.path,e.size)),cMapUrl:'packed/',cMapPacked:true,standardFontDataUrl:'packed/',CMapReaderFactory:PackCMapFactory,StandardFontDataFactory:PackFontFactory,useWorkerFetch:false,isEvalSupported:false}).promise;
     try{const pg=await pdf.getPage(1);const v=pg.getViewport({scale:1});const vp=pg.getViewport({scale:320/v.width});const c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:ctx,viewport:vp}).promise;src=c}
     finally{pdf.destroy()}
   }else{
-    const zip=await JSZip.loadAsync(await bytes(),{decodeFileName});
+    const zip=e.file?await JSZip.loadAsync(await bytes(),{decodeFileName}):await nativeZip(e.path);
     const isEpub=e.kind==='epub'||!!zip.file('META-INF/container.xml');
     const txt=Object.values(zip.files).filter(z=>!z.dir&&extOf(z.name)==='txt').sort((a,b)=>(b._data?.uncompressedSize||0)-(a._data?.uncompressedSize||0))[0];
     const nImg=Object.values(zip.files).filter(z=>!z.dir&&isImg(z.name)).length;
