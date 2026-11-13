@@ -26,6 +26,7 @@ function fillModelSelect(){
 $('#aiModel').addEventListener('change',()=>{
   aiCfg().model=$('#aiModel').value;Store.saveSoon();
   const b=bookAi();
+  if(b&&b.rangeCache&&b.rangeCache.model!==aiModel()){const old=b.rangeCache;b.rangeCache=null;Gemini.deleteCache(aiCfg().key,old.name).catch(()=>{})}
   if(b&&b.cache&&b.cache.model!==aiModel()){const old=b.cache;b.cache=null;Store.saveSoon();Gemini.deleteCache(aiCfg().key,old.name).then(()=>toast('モデルを変えたので、前のモデル用に保存した本文を削除しました',3500)).catch(()=>{})}
   updatePreview();
 });
@@ -82,21 +83,25 @@ const Gemini={
 };
 
 /* ---- page / book content ---- */
-function canvasB64(c,max=1600){
+function stampLabel(ctx,w,label){
+  if(!label)return;const fs=Math.max(14,Math.round(w/28));ctx.font=`700 ${fs}px sans-serif`;const tw=ctx.measureText(label).width;
+  ctx.fillStyle='rgba(200,30,30,.88)';ctx.fillRect(0,0,tw+fs,fs*1.6);ctx.fillStyle='#fff';ctx.textBaseline='middle';ctx.fillText(label,fs/2,fs*0.82);
+}
+function canvasB64(c,max=1600,label){
   const w=c.naturalWidth||c.width,hh=c.naturalHeight||c.height;const s=Math.min(1,max/Math.max(w,hh));
   const o=document.createElement('canvas');o.width=Math.round(w*s);o.height=Math.round(hh*s);
-  const ctx=o.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,o.width,o.height);ctx.drawImage(c,0,0,o.width,o.height);
+  const ctx=o.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,o.width,o.height);ctx.drawImage(c,0,0,o.width,o.height);stampLabel(ctx,o.width,label);
   return o.toDataURL('image/jpeg',0.85).split(',')[1];
 }
-ImageSource.prototype.pageImage=async function(i){
+ImageSource.prototype.pageImage=async function(i,max=1600,label){
   const blob=await this.e[i].getBlob();let src,close=()=>{};
   try{src=await createImageBitmap(blob);close=()=>src.close()}catch(e){const u=URL.createObjectURL(blob);src=new Image();src.src=u;await src.decode();close=()=>URL.revokeObjectURL(u)}
-  const d=canvasB64(src);close();return d;
+  const d=canvasB64(src,max,label);close();return d;
 };
-PdfSource.prototype.pageImage=async function(i){
-  const pg=await this.page(i);const v=pg.getViewport({scale:1});const vp=pg.getViewport({scale:1600/Math.max(v.width,v.height)});
+PdfSource.prototype.pageImage=async function(i,max=1600,label){
+  const pg=await this.page(i);const v=pg.getViewport({scale:1});const vp=pg.getViewport({scale:max/Math.max(v.width,v.height)});
   const c=document.createElement('canvas');c.width=Math.floor(vp.width);c.height=Math.floor(vp.height);
-  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:ctx,viewport:vp}).promise;
+  const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);await pg.render({canvasContext:ctx,viewport:vp}).promise;stampLabel(ctx,c.width,label);
   return c.toDataURL('image/jpeg',0.85).split(',')[1];
 };
 PdfSource.prototype.pageText=async function(i){
@@ -106,7 +111,7 @@ PdfSource.prototype.pageText=async function(i){
 PageReader.prototype.pageContext=async function(){
   const g=this.spreads[this.si];const images=[];const texts=[];
   for(const p of g){
-    images.push({type:'image',mime:'image/jpeg',data:await this.src.pageImage(p)});
+    images.push({type:'text',text:`[p.${p+1}]`},{type:'image',mime:'image/jpeg',data:await this.src.pageImage(p,1600,`p.${p+1}`)});
     if(this.src.pageText){const t=await this.src.pageText(p).catch(()=>'');if(t)texts.push(`[p.${p+1}]\n${t}`)}
   }
   return{label:g.length>1?`p.${g[0]+1}-${g[1]+1}`:`p.${g[0]+1}`,text:texts.join('\n\n'),images};
@@ -213,15 +218,85 @@ async function bookFiles(c,onProg){
 }
 const tokRange=n=>[n*258,n*560];
 
+/* ---- page / chapter range ---- */
+const RANGE_MAX=60;
+function chapterList(r){
+  return r.chap.map((ch,i)=>{const t=r.flat.find(x=>x.ci===i);return t?t.label:`第${i+1}部分`});
+}
+function getRange(){
+  const c=App.cur;if(!c)return null;const r=c.reader;const b=bookAi();
+  if(r.kind==='pages'){
+    let{from,to}=(b.range&&b.range.unit==='p')?b.range:{from:r.getPos()+1,to:Math.min(r.n,r.getPos()+6)};
+    from=clamp(from|0,1,r.n);to=clamp(to|0,from,r.n);
+    return{unit:'p',from,to,count:to-from+1,label:`p.${from}〜${to}`,key:`p:${from}-${to}`,tooMany:to-from+1>RANGE_MAX};
+  }
+  const names=chapterList(r);
+  let{from,to}=(b.range&&b.range.unit==='c')?b.range:{from:r.ci+1,to:r.ci+1};
+  from=clamp(from|0,1,names.length);to=clamp(to|0,from,names.length);
+  const short=s=>s.length>14?s.slice(0,14)+'…':s;
+  return{unit:'c',from,to,count:to-from+1,label:from===to?`「${short(names[from-1])}」`:`「${short(names[from-1])}」〜「${short(names[to-1])}」`,key:`c:${from}-${to}`,tooMany:false};
+}
+function setRange(from,to,keepUI){const b=bookAi();const r=App.cur.reader;b.range={unit:r.kind==='pages'?'p':'c',from,to};Store.saveSoon();if(keepUI){const bd=$('#aiRange .badge2');const ok=!!validRangeCache(getRange().key);if(bd)bd.hidden=!ok}else renderRangeUI();updatePreview()}
+function validRangeCache(rk){const b=bookAi();const c=b&&b.rangeCache;return c&&c.rk===rk&&c.model===aiModel()&&c.expire>Date.now()+60000?c:null}
+async function deleteRangeCache(){
+  const b=bookAi();if(!b||!b.rangeCache)return;
+  try{await Gemini.deleteCache(aiCfg().key,b.rangeCache.name)}catch(e){}
+  b.rangeCache=null;Store.saveSoon();renderRangeUI();updatePreview();toast('保存した範囲を削除しました');
+}
+function renderRangeUI(){
+  const box=$('#aiRange');if(!box)return;
+  const c=App.cur;
+  if(!c||aiScope()!=='range'){box.hidden=true;return}
+  box.hidden=false;const r=c.reader;const rg=getRange();
+  const cached=validRangeCache(rg.key);
+  if(r.kind==='pages'){
+    const f=h('input',{type:'number',min:1,max:r.n,value:rg.from,'aria-label':'開始ページ'}),t=h('input',{type:'number',min:1,max:r.n,value:rg.to,'aria-label':'終了ページ'});
+    const apply=()=>{let a=+f.value||1,b=+t.value||a;if(b<a)[a,b]=[b,a];setRange(a,b,true)};
+    f.addEventListener('change',apply);t.addEventListener('change',apply);
+    [f,t].forEach(x=>x.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter'){e.preventDefault();apply()}}));
+    const here=()=>{const g=r.spreads[r.si];setRange(g[0]+1,g[g.length-1]+1)};
+    box.replaceChildren(h('span',{},'範囲 p.'),f,h('span',{},'〜'),t,h('span',{},`／${r.n}`),
+      h('button',{onclick:here,title:'表示中のページを範囲にする'},'今のページ'),
+      h('button',{onclick:()=>{const g=r.spreads[r.si];setRange(rg.from,Math.max(rg.from,g[g.length-1]+1))},title:'終わりを表示中のページにする'},'ここまで'),
+      Object.assign(h('span',{class:'badge2'},'✓ キャッシュ中'),{hidden:!cached}));
+  }else{
+    const names=chapterList(r);
+    const mk=v=>{const s=h('select',{class:'sel'},names.map((n,i)=>h('option',{value:i+1},`${i+1}. ${n.length>16?n.slice(0,16)+'…':n}`)));s.value=String(v);return s};
+    const f=mk(rg.from),t=mk(rg.to);
+    const apply=()=>{let a=+f.value,b=+t.value;if(b<a)[a,b]=[b,a];setRange(a,b,true)};
+    f.addEventListener('change',apply);t.addEventListener('change',apply);
+    box.replaceChildren(h('span',{},'範囲'),f,h('span',{},'〜'),t,h('button',{onclick:()=>setRange(r.ci+1,r.ci+1),title:'いま読んでいる章にする'},'今の章'),Object.assign(h('span',{class:'badge2'},'✓ キャッシュ中'),{hidden:!cached}));
+  }
+}
+async function rangeParts(c,rg,onProg){
+  const r=c.reader;const parts=[{type:'text',text:`【本『${c.name}』の ${rg.label}】`}];
+  if(rg.unit==='p'){
+    const max=rg.count>20?1100:1600;
+    for(let p=rg.from-1;p<rg.to;p++){
+      const txt=r.src.pageText?await r.src.pageText(p).catch(()=>''):'';
+      parts.push({type:'text',text:`[p.${p+1}]${txt?'\n'+txt:''}`},{type:'image',mime:'image/jpeg',data:await r.src.pageImage(p,max,`p.${p+1}`)});
+      onProg&&onProg((p-rg.from+2)/rg.count);
+    }
+  }else{
+    const names=chapterList(r);
+    for(let i=rg.from-1;i<rg.to;i++){
+      const d=parseDoc(await r.ep.text(r.chap[i].path));const b=d.body||d.getElementsByTagName('body')[0];
+      parts.push({type:'text',text:`[${names[i]}]\n${b?domText(b):''}`});
+      onProg&&onProg((i-rg.from+2)/rg.count);
+    }
+  }
+  return parts;
+}
+
 /* ---- chat state ---- */
 const Chat={key:null,msgs:[],bookSent:false,busy:false,ctrl:null};
 function bookAi(){const c=App.cur;if(!c)return null;return c.meta.ai||(c.meta.ai={})}
-function chatReset(){Chat.key=App.cur?App.cur.key:null;Chat.msgs=[];Chat.bookSent=false;renderChatEmpty();updatePreview()}
-function aiScope(){const b=bookAi();return(b&&b.scope)||Store.data.prefs.aiScope||'page'}
-function setScope(s){const b=bookAi();if(b)b.scope=s;Store.data.prefs.aiScope=s;Store.saveSoon();$$('.aiscope [data-scope]').forEach(x=>x.classList.toggle('on',x.dataset.scope===s));updatePreview()}
+function chatReset(){Chat.key=App.cur?App.cur.key:null;Chat.msgs=[];Chat.bookSent=false;Chat.rangeSent=null;renderChatEmpty();renderRangeUI();updatePreview()}
+function aiScope(){const b=bookAi();const s=(b&&b.scope)||Store.data.prefs.aiScope||'page';return s==='book'?'range':s}
+function setScope(s){const b=bookAi();if(b)b.scope=s;Store.data.prefs.aiScope=s;Store.saveSoon();$$('.aiscope [data-scope]').forEach(x=>x.classList.toggle('on',x.dataset.scope===s));renderRangeUI();updatePreview()}
 $$('.aiscope [data-scope]').forEach(b=>b.addEventListener('click',()=>setScope(b.dataset.scope)));
 function validCache(){const b=bookAi();const c=b&&b.cache;return c&&c.model===aiModel()&&c.expire>Date.now()+60000?c:null}
-function systemPrompt(){return `あなたは電子書籍リーダー「BookView」に組み込まれた読書アシスタントです。読者は『${App.cur.name}』を読んでいます。添付されたページや本文をもとに、日本語でわかりやすく正確に答えてください。本文に書かれていないことを答えるときは、推測や一般知識であることを明記してください。`}
+function systemPrompt(){return `あなたは電子書籍リーダー「BookView」に組み込まれた読書アシスタントです。読者は『${App.cur.name}』を読んでいます。添付されたページや本文をもとに、日本語でわかりやすく正確に答えてください。本文に書かれていないことを答えるときは、推測や一般知識であることを明記してください。ページ番号は、このアプリが付けた番号（[p.12] のように示し、画像の左上にも赤く書き込んであります）だけを使ってください。画像の中に印刷されている本のページ番号は使わないでください。`}
 const fmtN=n=>n==null?'-':n>=10000?(n/10000).toFixed(1)+'万':String(n);
 const yen=v=>v<1?'1円未満':`約${Math.round(v)}円`;
 const yenRange=(a,b)=>b<1?'1円未満':a<1?`1円未満〜約${Math.round(b)}円`:`約${Math.round(a)}〜${Math.round(b)}円`;
@@ -229,10 +304,23 @@ const yenRange=(a,b)=>b<1?'1円未満':a<1?`1円未満〜約${Math.round(b)}円`
 function updatePreview(){
   const el=$('#aiPrev');if(!el)return;
   const c=App.cur;
-  if(!c||!isNative){el.hidden=true;return}
+  if(!c||!isNative){el.hidden=true;renderRangeUI();return}
   el.hidden=false;
   const s=aiScope(),r=c.reader,a=aiCfg();
   if(s==='none'){el.replaceChildren(h('span',{},'本の内容は送りません（会話だけ）'));return}
+  if(s==='range'){
+    const rg=getRange();if(!rg){el.replaceChildren(h('span',{class:'warn'},'範囲を指定してください'));return}
+    const rc=validRangeCache(rg.key);
+    if(rc){
+      const min=Math.max(1,Math.round((rc.expire-Date.now())/60000));
+      el.replaceChildren(h('span',{class:'cached'},`✓ ${rg.label} をキャッシュ中`),h('span',{},`（Googleに保存済み・あと${min}分。続けて質問しても範囲は送り直しません）`),h('button',{onclick:deleteRangeCache},'保存を削除'));
+      return;
+    }
+    if(Chat.rangeSent===rg.key){el.replaceChildren(h('span',{},`${rg.label}：この会話で送信済み（キャッシュなし）`));return}
+    const est=rg.unit==='p'?`約${(rg.count*1100/10000).toFixed(1)}万トークン`:'';
+    el.replaceChildren(h('span',{class:rg.tooMany?'warn':''},rg.tooMany?`${rg.label} は${rg.count}ページあり多すぎます（${RANGE_MAX}ページまで）`:`${rg.label}（${rg.count}${rg.unit==='p'?'ページ':'章'}）を次の質問で送ります${est?'・'+est:''}${a.cache?`。Googleに${a.ttl}分保存します`:''}`));
+    return;
+  }
   if(s==='page'){
     const lab=r.kind==='pages'?r.posLabel().split(' / ')[0]:'';
     el.replaceChildren(h('span',{},r.kind==='pages'?`送る内容：p.${lab}（ページ画像${r.spreads[r.si].length}枚${r.hasText()?'＋文字':''}）`:'送る内容：いま表示している本文'));
@@ -271,7 +359,7 @@ function renderChatEmpty(){
   log.replaceChildren(h('div',{class:'aiempty',html:
     !isNative?'<b>AIチャットはWindowsアプリ版で使えます。</b><br>Web版ではブラウザの制限でAIに接続できません。「画像検索」と「NotebookLM」はここからも使えます。'
     :!aiCfg().key?'<b>Geminiが未接続です。</b><br>右上の ⚙ からAPIキーを登録すると使えます。'
-    :'質問を入力するか、上のボタンを押してください。<br><br><b>送る内容</b><br>・このページ … 今見ているページ（画像と文字）を毎回送ります<br>・本全体 … 本の全体を送って質問できます。EPUB・テキストは文章を、PDFはファイルそのものを、画像の本はページをPDFにまとめて送ります（50MB・1000ページまで）。Googleに一時保存して、続く質問を安くします<br>・なし … 本の内容を送らずに会話します<br><br>「要約」「解説」は送る内容の選択に従います。「翻訳」「絵・図の説明」はいつも表示中のページを使います。'}));
+    :'質問を入力するか、上のボタンを押してください。<br><br><b>送る内容</b><br>・このページ … 今見ているページ（画像と文字）を毎回送ります<br>・範囲 … 「p.13〜18」のようにページ（EPUB・テキストは章）を指定して送ります。送った範囲はGoogleに一時保存（キャッシュ）され、続けて質問しても送り直しません<br>・なし … 本の内容を送らずに会話します<br><br>ボタン（要約・翻訳・解説・絵・図の説明）は、選んでいる送る内容（このページ／範囲）に対して実行します。'}));
 }
 function md(src){
   const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -305,10 +393,10 @@ function addMsg(cls,content,chip){
   return el;
 }
 const QUICK={
-  sum:{page:'このページの内容を要約してください。',book:'この本全体の内容を要約してください。章ごとの要点も箇条書きでまとめてください。',none:'この本について知っていることをもとに、内容を要約してください。'},
-  exp:{page:'このページに出てくる難しい言葉・人物・背景知識を、わかりやすく解説してください。',book:'この本を理解するうえで大切な用語・人物・背景知識を、わかりやすく解説してください。',none:'この本を読むうえで役立つ背景知識を解説してください。'},
-  tr:{page:'このページの文章を翻訳してください（日本語の文章なら英語に、それ以外なら日本語に）。段落の区切りは保ってください。'},
-  img:{page:'このページの絵・図・写真に何が描かれているか、詳しく説明してください。'},
+  sum:{range:'指定した範囲の内容を要約してください。要点は箇条書きでまとめてください。',page:'このページの内容を要約してください。',book:'この本全体の内容を要約してください。章ごとの要点も箇条書きでまとめてください。',none:'この本について知っていることをもとに、内容を要約してください。'},
+  exp:{range:'指定した範囲に出てくる難しい言葉・人物・背景知識を、わかりやすく解説してください。',page:'このページに出てくる難しい言葉・人物・背景知識を、わかりやすく解説してください。',book:'この本を理解するうえで大切な用語・人物・背景知識を、わかりやすく解説してください。',none:'この本を読むうえで役立つ背景知識を解説してください。'},
+  tr:{range:'指定した範囲の文章を翻訳してください（日本語の文章なら英語に、それ以外なら日本語に）。ページや段落の区切りは保ってください。',page:'このページの文章を翻訳してください（日本語の文章なら英語に、それ以外なら日本語に）。段落の区切りは保ってください。'},
+  img:{range:'指定した範囲の絵・図・写真に何が描かれているか、ページごとに説明してください。',page:'このページの絵・図・写真に何が描かれているか、詳しく説明してください。'},
 };
 $$('.aiquick [data-q]').forEach(b=>b.addEventListener('click',()=>{
   const q=QUICK[b.dataset.q];const s=aiScope();
@@ -364,6 +452,26 @@ async function sendChat(text,forceScope){
       }
       if(!chip)chip=cache?`📚 本全体（Googleに保存済み・あと${Math.max(1,Math.round((cache.expire-Date.now())/60000))}分）`:'📚 本全体（この会話で送信済み）';
       parts.push({type:'text',text:`（読者がいま読んでいる位置: ${r.posLabel()}）`,meta:true});
+    }else if(scope==='range'){
+      const rg=getRange();
+      if(!rg)throw new Error('範囲を指定してください。');
+      if(rg.tooMany)throw new Error(`一度に送れるのは${RANGE_MAX}ページまでです。範囲を狭めてください。`);
+      let rc=a.cache?validRangeCache(rg.key):null;cache=rc;
+      if(!rc&&Chat.rangeSent!==rg.key){
+        setPending(pending,`${rg.label} を読み取っています…`);
+        const rp=await rangeParts(c,rg,f=>setPending(pending,`${rg.label} を読み取っています… ${Math.round(f*100)}%`));
+        if(a.cache){
+          setPending(pending,`${rg.label} をGoogleに保存しています…`);
+          try{
+            rc=await Gemini.createCache(a.key,model,systemPrompt(),rp,a.ttl,c.name+' '+rg.label,{rk:rg.key,label:rg.label});
+            if(ba.rangeCache)Gemini.deleteCache(a.key,ba.rangeCache.name).catch(()=>{});
+            ba.rangeCache=rc;cache=rc;created=true;Store.save();chip=`📑 ${rg.label} を送信してキャッシュ`;
+          }catch(err){console.warn('range cache',err);toast(/min|too small|minimum/i.test(String(err.message))?'範囲が短いためキャッシュできませんでした。通常の方法で送ります':'キャッシュできなかったため、通常の方法で送ります',4000)}
+        }
+        if(!cache){rp.forEach(p=>p.book=true);parts.push(...rp);Chat.rangeSent=rg.key;chip=`📑 ${rg.label} を送信`}
+      }
+      if(!chip)chip=cache?`📑 ${rg.label}（キャッシュ中・あと${Math.max(1,Math.round((cache.expire-Date.now())/60000))}分）`:`📑 ${rg.label}（この会話で送信済み）`;
+      parts.push({type:'text',text:`（質問の対象は ${rg.label} です）`,meta:true});
     }else if(scope==='page'){
       setPending(pending,'ページを読み取っています…');
       const ctx=await r.pageContext();
@@ -401,9 +509,10 @@ async function sendChat(text,forceScope){
     catch(err){
       // the saved book text expired or was removed: fall back to sending it inline
       if(cache&&!acc&&err.name!=='AbortError'&&/cache|CachedContent|404|403/i.test(String(err.message))){
-        ba.cache=null;cache=null;Store.save();
+        if(scope!=='range')ba.cache=null;cache=null;Store.save();
         const last=Chat.msgs[Chat.msgs.length-1];
-        if(r.kind==='pages'){const fl=await bookFiles(c);last.parts.unshift(...fl.parts.map(f=>({type:'file',uri:f.uri,mime:f.mime,book:true})))}
+        if(scope==='range'){ba.rangeCache=null;const rg=getRange();const rp=await rangeParts(c,rg);rp.forEach(p=>p.book=true);last.parts.unshift(...rp);Chat.rangeSent=rg.key}
+        else if(r.kind==='pages'){const fl=await bookFiles(c);last.parts.unshift(...fl.parts.map(f=>({type:'file',uri:f.uri,mime:f.mime,book:true})))}
         else{const t=await r.bookText();last.parts.unshift({type:'text',text:`【本の全文：『${c.name}』】\n\n${t}`,book:true})}
         Chat.bookSent=true;
         await run(false);
@@ -421,7 +530,7 @@ async function sendChat(text,forceScope){
     const meta=h('div',{class:'meta'},h('span',{},model),usage?h('span',{},`入力 ${fmtN(usage.in)}${usage.cached?`（保存分 ${fmtN(usage.cached)}）`:''} / 出力 ${fmtN(usage.out)}`):null,
       h('button',{onclick:()=>{navigator.clipboard.writeText(acc).then(()=>toast('コピーしました'),()=>toast('コピーできませんでした'))}},'コピー'));
     out.append(meta);$('#aiLog').scrollTop=$('#aiLog').scrollHeight;
-    updatePreview();
+    if(!$('#aiRange').contains(document.activeElement))renderRangeUI();updatePreview();
   }
 }
 
@@ -455,7 +564,7 @@ ACTIONS.aiClear=()=>{chatReset();toast('会話をリセットしました（Goog
     return r;
   };
   const origNav=afterNav;
-  afterNav=function(){origNav();if(!$('#ai').hidden)updatePreview()};
+  afterNav=function(){origNav();if(!$('#ai').hidden){if(!$('#aiRange').contains(document.activeElement))renderRangeUI();updatePreview()}};
 }
 async function makeBookThumb(c){
   const r=c.reader;let src=null;
@@ -507,7 +616,7 @@ ACTIONS.aiSettings=async()=>{
 /* ---- image search / NotebookLM ---- */
 async function currentPageBlob(){
   const r=App.cur&&App.cur.reader;if(!r)return null;
-  const ctx=await r.pageContext();const im=ctx.images[0];if(!im)return null;
+  const ctx=await r.pageContext();const im=ctx.images.find(x=>x.type==='image');if(!im)return null;
   const bmp=await createImageBitmap(new Blob([b64u8(im.data)],{type:'image/jpeg'}));
   const cv=document.createElement('canvas');cv.width=bmp.width;cv.height=bmp.height;cv.getContext('2d').drawImage(bmp,0,0);bmp.close();
   return new Promise(res=>cv.toBlob(res,'image/png'));

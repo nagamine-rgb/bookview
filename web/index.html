@@ -182,6 +182,12 @@ body.hasShelf #drop h1{font-size:15px;margin:0}body.hasShelf #drop p,body.hasShe
 .msg pre{background:#111114;border-radius:7px;padding:8px;overflow:auto;white-space:pre}
 .aiprev{font-size:11.5px;color:#cdbb98;background:#1a1712;border-top:1px solid var(--line);padding:6px 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.5}
 .aiprev .warn{color:#f0a49a}
+.aiprev .cached{color:#8fd08a;font-weight:600}
+.airange{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px 0;font-size:12px;color:var(--muted)}
+.airange input{width:64px;padding:4px 6px;font-size:12px}
+.airange select{width:auto;max-width:130px;padding:4px 6px;font-size:12px}
+.airange button{font-size:11px;padding:2px 7px;border-color:var(--line)}
+.airange .badge2{font-size:11px;color:#8fd08a;border:1px solid #2f5a2d;background:#142012;border-radius:5px;padding:1px 6px}
 .aiprev button{font-size:11px;padding:1px 7px;border-color:#4a3c22;color:#e3a857}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}
 .aiin{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);align-items:flex-end}
@@ -209,6 +215,7 @@ input[type=password]{font:inherit;color:var(--text);background:#131316;border:1p
 .readtab .rt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
 .readtab .rx{padding:4px 7px;color:var(--muted);font-size:12px}
 .spacer{flex:1}
+.pgtop{font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent);border-color:#5a4726!important;background:#221d14;padding:5px 12px;flex:none}
 body[data-view=reader] .not-reader{display:none!important}
 .view{flex:1;min-width:0;min-height:0}
 #home{overflow:auto;padding:24px 20px 60px}
@@ -324,6 +331,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
       <button data-act="folder" title="フォルダを開く">${folder}<span class="hide-sm">フォルダ</span></button>
     </div>
     <div class="title only-reader" id="title"></div>
+    <button id="pgTop" class="only-reader pgtop" title="今のページ（アプリのページ番号）。クリックで移動">-</button>
     <div class="grp only-reader">
       <button data-act="dir" id="b-dir" title="綴じ方向を切り替え（D）">右綴じ</button>
       <button data-act="spread" id="b-spread" title="見開き表示（S）">見開き</button>
@@ -430,7 +438,8 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
           <button data-act="aiClear" title="会話をリセット">↺</button>
           <button data-act="ai" title="閉じる">✕</button>
         </div>
-        <div class="aiscope"><span>送る内容</span><button data-scope="page">このページ</button><button data-scope="book">本全体</button><button data-scope="none">なし</button></div>
+        <div class="aiscope"><span>送る内容</span><button data-scope="page">このページ</button><button data-scope="range">範囲</button><button data-scope="none">なし</button></div>
+        <div class="airange" id="aiRange" hidden></div>
         <div class="aiquick">
           <button data-q="sum">要約</button><button data-q="tr">翻訳</button><button data-q="exp">解説</button><button data-q="img">絵・図の説明</button>
           <button data-act="lens" title="表示中のページ画像をコピーして Google レンズを開きます">画像検索</button>
@@ -1217,6 +1226,7 @@ function closeReader(){
 function afterNav(){
   const c=App.cur;if(!c)return;const r=c.reader;
   $('#pos').textContent=r.posLabel();
+  $('#pgTop').textContent=r.kind==='pages'?'p.'+r.posLabel().replace(' / ',' / '):r.posLabel().split('　').slice(-2).join(' ');
   const sk=$('#seek');if(!seeking)sk.value=Math.round(r.progress()*1000);
   sk.style.direction=c.opts.dir==='rtl'?'rtl':'ltr';
   c.meta.pos=r.getPos();c.meta.progress=r.progress();c.meta.t=Date.now();Store.saveSoon();
@@ -1295,6 +1305,7 @@ let seeking=false;
 const seek=$('#seek');
 seek.addEventListener('input',()=>{seeking=true;const c=App.cur;if(c)$('#pos').textContent='→ '+c.reader.seekLabel(seek.value/1000)});
 seek.addEventListener('change',()=>{const c=App.cur;seeking=false;if(c){const p=c.reader.seek(seek.value/1000);p&&p.catch&&p.catch(errorModal)}seek.blur()});
+$('#pgTop').addEventListener('click',()=>$('#pos').click());
 $('#pos').addEventListener('click',async()=>{
   const c=App.cur;if(!c)return;const r=c.reader;
   const isP=r.kind==='pages';

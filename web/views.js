@@ -244,9 +244,10 @@ exportData=async function(){
   catch(e){const ta=h('textarea',{rows:8,readonly:true});ta.value=txt;modal({title:'データ',body:h('div',{class:'form'},h('div',{class:'hint'},'下のテキストをすべて選んでコピーし、保存してください。'),ta),wide:true})}
 };
 async function dropGeminiCache(m){
-  if(!m||!m.ai)return;const c=m.ai.cache,fl=m.ai.files;m.ai.cache=null;m.ai.files=null;
+  if(!m||!m.ai)return;const c=m.ai.cache,fl=m.ai.files,rc=m.ai.rangeCache;m.ai.cache=null;m.ai.files=null;m.ai.rangeCache=null;
   const key=Store.data.prefs.ai&&Store.data.prefs.ai.key;if(!key)return;
   if(c&&c.expire>Date.now())try{await Gemini.deleteCache(key,c.name)}catch(e){}
+  if(rc&&rc.expire>Date.now())try{await Gemini.deleteCache(key,rc.name)}catch(e){}
   if(fl&&fl.exp>Date.now())for(const f of fl.parts)await Gemini.deleteFile(key,f.name);
 }
 function forgetOpenBook(){
