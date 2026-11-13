@@ -233,6 +233,16 @@ body[data-view=reader] .not-reader{display:none!important}
 .mk .tx b{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mk .tx span{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .records{margin-top:30px}
+.danger-zone{margin-top:14px;border:1px solid #5a2f2a;border-radius:10px;padding:8px 12px}
+.danger-zone summary{cursor:pointer;color:#f0a49a;font-size:13px}
+.setrow{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.setrow>div{flex:1}
+.setrow b{font-size:13px}
+.setrow span{display:block;font-size:12px;color:var(--muted)}
+.setrow button{border-color:var(--line)}
+button.dangerbtn{background:#7a2e26;color:#fff;border-color:#9a3a30}
+button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
+.setlist{margin:4px 0 0 1.2em;padding:0;font-size:12px;color:var(--muted);line-height:1.8}
 .records summary{cursor:pointer;font-weight:600;font-size:15px}
 .rtools{display:flex;gap:6px;margin:10px 0}
 .rtools button{font-size:12px;color:var(--muted);border-color:var(--line)}
@@ -335,13 +345,13 @@ body[data-view=reader] .not-reader{display:none!important}
     </div>
     <span class="spacer not-reader"></span>
     <button data-act="help" class="not-reader" title="操作方法">?</button>
-    <button data-act="aiSettings" class="not-reader" title="AI（Gemini）の接続設定">AI設定</button>
+    <button data-act="settings" class="not-reader" title="設定（AI・データ・履歴の消去）">${gear}<span class="hide-sm">設定</span></button>
   </header>
   <div id="main">
     <section id="home" class="view">
       <div class="home-in">
         <div class="sec" style="margin-top:0">
-          <h2>続きを読む <span class="cnt">最近開いた本</span><span class="tools"><button data-act="goShelf">本棚ですべて見る →</button></span></h2>
+          <h2>続きを読む <span class="cnt">最近開いた本</span><span class="tools"><button data-act="clearHistory" title="読んだ本の履歴を消します">履歴を消去</button><button data-act="goShelf">本棚ですべて見る →</button></span></h2>
           <div id="continue" class="cont"></div>
         </div>
         <div id="drop">
@@ -364,7 +374,7 @@ body[data-view=reader] .not-reader{display:none!important}
         </div>
         <details class="sec records">
           <summary>読書の記録 <span class="cnt" id="rcnt"></span></summary>
-          <div class="rtools"><button data-act="export">データをコピー</button><button data-act="import">データを復元</button></div>
+          <div class="rtools"><button data-act="export">データをコピー</button><button data-act="import">データを復元</button><button data-act="clearHistory">履歴を消去</button></div>
           <div class="cards" id="recent"></div>
         </details>
       </div>
@@ -462,6 +472,7 @@ const ICONS={
   inbox:'<path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
   shelf:'<path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 3 15.5-3.5 1z"/>',
   book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
+  gear:'<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
   side:'<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M9 4v16"/>',
   full:'<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>',
 };

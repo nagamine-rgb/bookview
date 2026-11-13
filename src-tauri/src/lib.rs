@@ -320,6 +320,27 @@ fn thumb_put(app: AppHandle, key: String, b64: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn thumbs_clear(app: AppHandle, prefix: String) -> Result<u32, String> {
+    let d = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("thumbs");
+    let mut n = 0;
+    if let Ok(rd) = fs::read_dir(&d) {
+        for e in rd.flatten() {
+            if e.file_name().to_string_lossy().starts_with(&prefix) && fs::remove_file(e.path()).is_ok() {
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
+#[tauri::command]
+fn thumb_del(app: AppHandle, key: String) -> Result<(), String> {
+    let p = thumb_path(&app, &key)?;
+    let _ = fs::remove_file(p);
+    Ok(())
+}
+
+#[tauri::command]
 async fn pick_folder(app: AppHandle) -> Option<String> {
     app.dialog()
         .file()
@@ -397,6 +418,8 @@ pub fn run() {
             store_save,
             thumb_get,
             thumb_put,
+            thumb_del,
+            thumbs_clear,
             pick_folder,
             pick_files,
             open_url,
