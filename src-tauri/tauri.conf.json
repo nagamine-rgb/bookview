@@ -1,0 +1,48 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "BookView",
+  "version": "0.1.0",
+  "identifier": "com.nagamine.bookview",
+  "build": {
+    "frontendDist": "../web"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "BookView",
+        "width": 1320,
+        "height": 880,
+        "minWidth": 640,
+        "minHeight": 480,
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "fileAssociations": [
+      { "ext": ["pdf"], "name": "PDF", "description": "PDF", "role": "Viewer" },
+      { "ext": ["epub"], "name": "EPUB", "description": "EPUB 電子書籍", "role": "Viewer" },
+      { "ext": ["cbz"], "name": "CBZ", "description": "コミック (CBZ)", "role": "Viewer" }
+    ],
+    "windows": {
+      "nsis": {
+        "languages": ["Japanese", "English"],
+        "installMode": "currentUser"
+      }
+    }
+  }
+}

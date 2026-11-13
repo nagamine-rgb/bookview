@@ -1,0 +1,308 @@
+use base64::Engine;
+use serde::Serialize;
+use std::collections::HashMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::time::UNIX_EPOCH;
+use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_opener::OpenerExt;
+use walkdir::WalkDir;
+
+const BOOK_EXTS: &[&str] = &["pdf", "epub", "zip", "cbz"];
+const IMG_EXTS: &[&str] = &["jpg", "jpeg", "jfif", "png", "bmp", "gif", "webp", "avif"];
+
+fn ext_of(p: &Path) -> String {
+    p.extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default()
+}
+
+fn mtime_ms(md: &fs::Metadata) -> u64 {
+    md.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+fn skip_name(name: &str) -> bool {
+    name.starts_with('.')
+        || name == "__MACOSX"
+        || name.eq_ignore_ascii_case("$RECYCLE.BIN")
+        || name.eq_ignore_ascii_case("System Volume Information")
+}
+
+fn rel_dir(root: &Path, p: &Path) -> String {
+    p.strip_prefix(root)
+        .map(|r| r.to_string_lossy().replace('\\', "/"))
+        .unwrap_or_default()
+}
+
+#[derive(Serialize, Clone)]
+struct Entry {
+    path: String,
+    name: String,
+    kind: String,
+    dir: String,
+    size: u64,
+    mtime: u64,
+    count: u32,
+}
+
+#[derive(Serialize)]
+struct ImageFile {
+    path: String,
+    name: String,
+    size: u64,
+}
+
+fn scan(root: &str) -> Result<Vec<Entry>, String> {
+    let rootp = PathBuf::from(root);
+    if !rootp.is_dir() {
+        return Err(format!("フォルダが見つかりません: {root}"));
+    }
+    let mut out: Vec<Entry> = Vec::new();
+    // directory -> (count, total size, newest mtime)
+    let mut img_dirs: HashMap<PathBuf, (u32, u64, u64)> = HashMap::new();
+    let walker = WalkDir::new(&rootp)
+        .max_depth(10)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(|e| e.depth() == 0 || !skip_name(&e.file_name().to_string_lossy()));
+    for e in walker.flatten() {
+        if out.len() > 50_000 {
+            break;
+        }
+        if !e.file_type().is_file() {
+            continue;
+        }
+        let p = e.path();
+        let ext = ext_of(p);
+        let md = match e.metadata() {
+            Ok(m) => m,
+            Err(_) => continue,
+        };
+        if BOOK_EXTS.contains(&ext.as_str()) {
+            out.push(Entry {
+                path: p.to_string_lossy().to_string(),
+                name: p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default(),
+                kind: if ext == "cbz" { "zip".into() } else { ext.clone() },
+                dir: p.parent().map(|d| rel_dir(&rootp, d)).unwrap_or_default(),
+                size: md.len(),
+                mtime: mtime_ms(&md),
+                count: 0,
+            });
+        } else if IMG_EXTS.contains(&ext.as_str()) {
+            if let Some(d) = p.parent() {
+                let v = img_dirs.entry(d.to_path_buf()).or_insert((0, 0, 0));
+                v.0 += 1;
+                v.1 += md.len();
+                v.2 = v.2.max(mtime_ms(&md));
+            }
+        }
+    }
+    for (d, (count, size, mtime)) in img_dirs {
+        out.push(Entry {
+            path: d.to_string_lossy().to_string(),
+            name: d
+                .file_name()
+                .map(|n| n.to_string_lossy().to_string())
+                .unwrap_or_else(|| d.to_string_lossy().to_string()),
+            kind: "images".into(),
+            dir: d.parent().map(|p| rel_dir(&rootp, p)).unwrap_or_default(),
+            size,
+            mtime,
+            count,
+        });
+    }
+    Ok(out)
+}
+
+#[tauri::command]
+async fn scan_library(root: String) -> Result<Vec<Entry>, String> {
+    tauri::async_runtime::spawn_blocking(move || scan(&root))
+        .await
+        .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn list_images(dir: String) -> Result<Vec<ImageFile>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut v = Vec::new();
+        for e in fs::read_dir(&dir).map_err(|e| e.to_string())?.flatten() {
+            let p = e.path();
+            let name = e.file_name().to_string_lossy().to_string();
+            if skip_name(&name) || !p.is_file() || !IMG_EXTS.contains(&ext_of(&p).as_str()) {
+                continue;
+            }
+            let size = e.metadata().map(|m| m.len()).unwrap_or(0);
+            v.push(ImageFile { path: p.to_string_lossy().to_string(), name, size });
+        }
+        Ok(v)
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn read_file(path: String) -> Result<tauri::ipc::Response, String> {
+    let data = tauri::async_runtime::spawn_blocking(move || fs::read(&path))
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| format!("ファイルを読めません: {e}"))?;
+    Ok(tauri::ipc::Response::new(data))
+}
+
+#[derive(Serialize)]
+struct FileStat {
+    exists: bool,
+    is_dir: bool,
+    size: u64,
+    mtime: u64,
+}
+
+#[tauri::command]
+fn stat_path(path: String) -> FileStat {
+    match fs::metadata(&path) {
+        Ok(m) => FileStat { exists: true, is_dir: m.is_dir(), size: m.len(), mtime: mtime_ms(&m) },
+        Err(_) => FileStat { exists: false, is_dir: false, size: 0, mtime: 0 },
+    }
+}
+
+fn data_file(app: &AppHandle) -> Result<PathBuf, String> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d.join("bookview-data.json"))
+}
+
+#[tauri::command]
+fn store_load(app: AppHandle) -> Result<Option<String>, String> {
+    let f = data_file(&app)?;
+    if !f.exists() {
+        return Ok(None);
+    }
+    fs::read_to_string(&f).map(Some).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn store_save(app: AppHandle, json: String) -> Result<(), String> {
+    let f = data_file(&app)?;
+    let tmp = f.with_extension("json.tmp");
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &f).map_err(|e| e.to_string())
+}
+
+fn thumb_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
+    let safe: String = key.chars().filter(|c| c.is_ascii_alphanumeric()).take(64).collect();
+    if safe.is_empty() {
+        return Err("bad key".into());
+    }
+    let d = app.path().app_cache_dir().map_err(|e| e.to_string())?.join("thumbs");
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d.join(format!("{safe}.jpg")))
+}
+
+#[tauri::command]
+fn thumb_get(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    let p = thumb_path(&app, &key)?;
+    match fs::read(&p) {
+        Ok(b) => Ok(Some(base64::engine::general_purpose::STANDARD.encode(b))),
+        Err(_) => Ok(None),
+    }
+}
+
+#[tauri::command]
+fn thumb_put(app: AppHandle, key: String, b64: String) -> Result<(), String> {
+    let p = thumb_path(&app, &key)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(b64.as_bytes())
+        .map_err(|e| e.to_string())?;
+    fs::write(p, bytes).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> Option<String> {
+    app.dialog()
+        .file()
+        .set_title("本のフォルダを選択")
+        .blocking_pick_folder()
+        .and_then(|p| p.into_path().ok())
+        .map(|p| p.to_string_lossy().to_string())
+}
+
+#[tauri::command]
+async fn pick_files(app: AppHandle) -> Vec<String> {
+    app.dialog()
+        .file()
+        .set_title("本を開く")
+        .add_filter("本・画像", &["pdf", "epub", "zip", "cbz", "jpg", "jpeg", "jfif", "png", "bmp", "gif", "webp", "avif"])
+        .add_filter("すべてのファイル", &["*"])
+        .blocking_pick_files()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| p.into_path().ok())
+        .map(|p| p.to_string_lossy().to_string())
+        .collect()
+}
+
+#[tauri::command]
+fn open_url(app: AppHandle, url: String) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("invalid url".into());
+    }
+    app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
+    app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
+}
+
+fn file_args(args: &[String]) -> Vec<String> {
+    args.iter()
+        .skip(1)
+        .filter(|a| !a.starts_with('-') && Path::new(a).exists())
+        .cloned()
+        .collect()
+}
+
+#[tauri::command]
+fn initial_files() -> Vec<String> {
+    let args: Vec<String> = std::env::args().collect();
+    file_args(&args)
+}
+
+pub fn run() {
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            let files = file_args(&argv);
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+            if !files.is_empty() {
+                let _ = app.emit("open-files", files);
+            }
+        }))
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_opener::init())
+        .invoke_handler(tauri::generate_handler![
+            scan_library,
+            list_images,
+            read_file,
+            stat_path,
+            store_load,
+            store_save,
+            thumb_get,
+            thumb_put,
+            pick_folder,
+            pick_files,
+            open_url,
+            reveal_path,
+            initial_files
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running BookView");
+}
