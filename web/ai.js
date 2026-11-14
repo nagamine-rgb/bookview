@@ -15,7 +15,7 @@ function aiCfg(){
   if(!a.ttl)a.ttl=60;
   return a;
 }
-function aiModels(){const a=aiCfg();const extra=(a.extra||'').split(/[\s,]+/).filter(Boolean);return[...new Set([...extra,...(a.models&&a.models.length?a.models:GEM_DEFAULT_MODELS)])]}
+function aiModels(){const a=aiCfg();const extra=(a.extra||'').split(/[\s,]+/).filter(x=>x&&!/tts/i.test(x));return[...new Set([...extra,...(a.models&&a.models.length?a.models:GEM_DEFAULT_MODELS)])]}
 function aiModel(){const a=aiCfg();const ms=aiModels();return a.model&&ms.includes(a.model)?a.model:ms[0]}
 function fillModelSelect(){
   const sel=$('#aiModel');const a=aiCfg();sel.replaceChildren();
@@ -326,7 +326,7 @@ function chatReset(clear){
   renderChatEmpty();
   if(Chat.msgs.length){
     $('#aiLog').replaceChildren(h('div',{class:'aidiv'},`前回までの会話（${Chat.msgs.length}件）`));
-    for(const m of Chat.msgs){if(m.role==='user')addMsg('u',m.text,m.chip);else addMsg('a',md(m.text))}
+    for(const m of Chat.msgs){if(m.role==='user')addMsg('u',m.text,m.chip);else{const el=addMsg('a',md(m.text));if(window.ttsSpeak)el.append(h('div',{class:'meta'},h('button',{title:'この返答を読み上げます',onclick:()=>ttsSpeak(mdPlain(m.text),'AIの返答','text')},'🔊 読み上げ')))}}
   }
   renderRangeUI();updatePreview();updateMemoBtn();
 }
@@ -582,7 +582,8 @@ async function sendChat(text,forceScope){
     Chat.msgs.push({role:'assistant',parts:[{type:'text',text:acc}],text:acc,t:Date.now()});
     saveChat();summarizeOld();
     const meta=h('div',{class:'meta'},h('span',{},model),usage?h('span',{},`入力 ${fmtN(usage.in)}${usage.cached?`（保存分 ${fmtN(usage.cached)}）`:''} / 出力 ${fmtN(usage.out)}`):null,
-      h('button',{onclick:()=>{navigator.clipboard.writeText(acc).then(()=>toast('コピーしました'),()=>toast('コピーできませんでした'))}},'コピー'));
+      h('button',{onclick:()=>{navigator.clipboard.writeText(acc).then(()=>toast('コピーしました'),()=>toast('コピーできませんでした'))}},'コピー'),
+      window.ttsSpeak&&!out.classList.contains('err')?h('button',{title:'この返答をGeminiの声で読み上げます（文字を選んでから押すと、その部分だけ）',onclick:()=>{const sel=String(getSelection()||'').trim();const inMsg=sel&&out.contains(getSelection().anchorNode);ttsSpeak(inMsg?sel:mdPlain(acc),inMsg?'選択した文字':'AIの返答','text')}},'🔊 読み上げ'):null);
     out.append(meta);$('#aiLog').scrollTop=$('#aiLog').scrollHeight;
     if(!$('#aiRange').contains(document.activeElement))renderRangeUI();updatePreview();
   }
@@ -653,8 +654,8 @@ ACTIONS.aiSettings=async()=>{
   const showKey=h('button',{onclick:()=>{key.type=key.type==='password'?'text':'password';showKey.textContent=key.type==='password'?'表示':'隠す'}},'表示');
   const extra=h('input',{type:'text',value:a.extra||'',placeholder:'モデル名を直接追加（カンマ区切り・任意）'});
   const st=h('div',{class:'st'},a.models&&a.models.length?`モデル ${a.models.length}件を取得済み`:`標準のモデル: ${GEM_DEFAULT_MODELS.join(', ')}`);
-  let models=a.models||[];
-  const fetchList=h('button',{onclick:async()=>{st.className='st';st.textContent='取得中…';try{models=await Gemini.list(key.value.trim());st.className='st ok';st.textContent=`モデル ${models.length}件を取得しました`}catch(e){st.className='st ng';st.textContent='取得できませんでした: '+(e.message||e)+hintFor(e)}}},'一覧を取得');
+  let models=a.models||[],ttsList=null;
+  const fetchList=h('button',{onclick:async()=>{st.className='st';st.textContent='取得中…';try{models=await Gemini.list(key.value.trim());try{ttsList=await Gemini.listTts(key.value.trim())}catch(e){}st.className='st ok';st.textContent=`モデル ${models.length}件${ttsList&&ttsList.length?`・読み上げ用 ${ttsList.length}件`:''}を取得しました`}catch(e){st.className='st ng';st.textContent='取得できませんでした: '+(e.message||e)+hintFor(e)}}},'一覧を取得');
   const test=h('button',{onclick:async()=>{
     st.className='st';st.textContent='接続テスト中…';
     const m=(extra.value.split(/[\s,]+/).filter(Boolean)[0])||aiModel();
@@ -679,7 +680,7 @@ ACTIONS.aiSettings=async()=>{
     h('div',{class:'hint'},'APIキーはこのPCの中にだけ保存され、Google以外には送られません。'));
   const ok=await modal({title:'AI（Gemini）の設定',body:box,wide:true,buttons:[{label:'キャンセル',value:null},{label:'保存',primary:true,value:true}]});
   if(!ok)return;
-  a.key=key.value.trim();a.extra=extra.value.trim();a.models=models;a.cache=cacheOn.checked;a.ttl=+ttl.value;a.tone=toneSel.value;a.toneCustom=toneTa.value.trim();
+  a.key=key.value.trim();a.extra=extra.value.trim();a.models=models;if(ttsList&&ttsList.length)a.ttsModels=ttsList;window.ttsFillModels&&ttsFillModels();a.cache=cacheOn.checked;a.ttl=+ttl.value;a.tone=toneSel.value;a.toneCustom=toneTa.value.trim();
   Store.save();fillModelSelect();if(!$('#ai').hidden){if(!Chat.msgs.length)renderChatEmpty();updatePreview()}
   toast('保存しました');
 };
