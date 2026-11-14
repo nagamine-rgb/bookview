@@ -15,7 +15,7 @@ function ssWaiting(){
 }
 function ssRender(){
   const b=$('#ssPlay');if(!b)return;
-  b.innerHTML=SS.on&&!SS.paused?SS_IC.pause:SS_IC.play;b.title=SS.on&&!SS.paused?'一時停止（P）':'開始・再開（P）';
+  const run=SS.on&&!SS.paused;if(b.dataset.st!==String(run)){b.dataset.st=String(run);b.innerHTML=run?SS_IC.pause:SS_IC.play;b.title=run?'一時停止（P）':'開始・再開（P）'}
   $('#b-ss').classList.toggle('on',SS.on);
   const w=ssWaiting();
   $('#ssLeft').textContent=!SS.on?'停止中':SS.paused?'一時停止中':w==='tts'?'読み上げ待ち':`次まで ${Math.ceil(SS.left)}秒`;
@@ -56,7 +56,7 @@ ACTIONS.slideshow=()=>{if(SS.on)ssStop(true);else ssStart()};
 #ssBar{position:absolute;left:50%;top:14px;transform:translateX(-50%);z-index:8;background:rgba(24,24,28,.96);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 24px #0008;padding:6px 8px 8px;display:flex;align-items:center;gap:6px;font-size:12px;color:#d6d2c9;overflow:hidden}
 #ssBar button{padding:3px 7px;font-size:12px;border-color:var(--line)}
 #ssBar .ic{width:30px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center}
-#ssBar .ic svg{width:15px;height:15px}
+#ssBar .ic svg{width:15px;height:15px;pointer-events:none}
 #ssPlay{background:var(--accent);color:#1a1510;border-color:var(--accent)!important}
 #ssBar input{width:56px;padding:3px 6px;font-size:12px;text-align:right}
 #ssLeft{min-width:86px;color:var(--muted);font-variant-numeric:tabular-nums}

@@ -242,9 +242,9 @@ function ttsReplay(){
   ttsPlayIdx(0,TTS.gen);
 }
 ACTIONS.tts=()=>{
-  if(!$('#ttsBar').hidden&&TTS.state!=='idle'){ttsStop();return}
-  if(!$('#ttsBar').hidden&&TTS.state==='idle'&&!TTS.sel&&!ttsSelection()){ttsStop();return}
-  ttsStart();
+  if(!$('#ttsBar').hidden){ttsStop();return}
+  $('#ttsBar').hidden=false;ttsButtons();
+  ttsStatus(isNative?'▶ で読み上げます（文字を選んでから ▶ を押すと、その部分だけ）':'読み上げはWindowsアプリ版で使えます');
 };
 
 
@@ -295,7 +295,7 @@ const TTS_IC={
 #ttsBar .r2{flex-wrap:wrap}
 #ttsBar button{padding:3px 7px;font-size:12px;border-color:var(--line)}
 #ttsBar .ic{width:30px;height:28px;padding:0;display:inline-flex;align-items:center;justify-content:center}
-#ttsBar .ic svg{width:15px;height:15px}
+#ttsBar .ic svg{width:15px;height:15px;pointer-events:none}
 #ttsPlay{background:var(--accent);color:#1a1510;border-color:var(--accent)!important}
 #ttsMsg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d6d2c9}
 #ttsMsg.warn{color:#f0a49a;white-space:normal}
@@ -323,7 +323,7 @@ body.immersive #ttsBar{opacity:.35}body.immersive #ttsBar:hover{opacity:1}
   cont.addEventListener('change',()=>{ttsCfg().cont=cont.checked;Store.saveSoon()});
   const bar=h('div',{id:'ttsBar',class:'floatbar',hidden:true,title:'ドラッグで移動（ダブルクリックで元の位置）'},
     h('div',{class:'r1'},h('span',{class:'grip'}),
-      h('button',{class:'ic',id:'ttsPlay',onclick:ttsToggle,html:TTS_IC.play}),
+      h('button',{class:'ic',id:'ttsPlay',onclick:ttsToggle,onpointerdown:()=>{if(TTS.state==='idle')TTS.sel=ttsSelection()},html:TTS_IC.play}),
       h('button',{class:'ic',title:'最初からもう一度（作った音声を使うので無料）',onclick:ttsReplay,html:TTS_IC.again}),
       h('button',{class:'ic',title:'止める',onclick:()=>{ttsStop(true);ttsStatus('止めました')},html:TTS_IC.stop}),
       h('span',{id:'ttsMsg'}),h('span',{id:'ttsCost',title:'読み上げ料金の目安。起動後＝アプリを起動してから（閉じると0）、今月＝毎月1日に0に戻ります。⟲（もう一度）は無料。画像ページの文字読み取り代は含みません。正確な請求額は Google AI Studio で確認できます'}),
@@ -332,8 +332,7 @@ body.immersive #ttsBar{opacity:.35}body.immersive #ttsBar:hover{opacity:1}
     h('div',{class:'r2'},style));
   bar.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')e.stopPropagation()});
   $('#reader').append(bar);makeFloatDraggable(bar,'tts');
-  const btn=h('button',{'data-act':'tts',id:'b-tts',title:'読み上げ（R）：選んだ文字、なければ表示中のページをGeminiの声で読みます',html:TTS_IC.spk});
-  btn.addEventListener('pointerdown',()=>{TTS.sel=ttsSelection()});
+  const btn=h('button',{'data-act':'tts',id:'b-tts',title:'読み上げ（R）：読み上げバーを表示・閉じる',html:TTS_IC.spk});
   ($('#b-pn')||$('#b-bm')).before(btn);
   window.ttsFillModels=fillModels;
 
@@ -341,9 +340,9 @@ body.immersive #ttsBar{opacity:.35}body.immersive #ttsBar:hover{opacity:1}
     if(e.key!=='r'&&e.key!=='R')return;
     if(document.body.dataset.view!=='reader'||!$('#modal').hidden||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
     const tg=e.target;if(tg&&((tg.tagName==='INPUT'&&tg.type!=='range')||tg.tagName==='TEXTAREA'||tg.tagName==='SELECT'))return;
-    e.preventDefault();TTS.sel=ttsSelection();ACTIONS.tts();
+    e.preventDefault();ACTIONS.tts();
   };document.addEventListener('keydown',kf);extraKeys.push(kf)}
-  KEYS.push(['R','読み上げ（選んだ文字、なければ表示中のページ）・止める']);
+  KEYS.push(['R','読み上げバーを表示・閉じる（▶ で読み上げ開始）']);
 
   // stop when the book goes away or another tab comes forward
   const origClose=closeReader;closeReader=function(tb){if(!tb||tb===App.cur)ttsStop();origClose(tb)};
