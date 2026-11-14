@@ -34,11 +34,11 @@ function pnUpdate(){
   const origNav=afterNav;afterNav=function(){origNav();requestAnimationFrame(pnUpdate)};
   const ro=new ResizeObserver(()=>requestAnimationFrame(pnUpdate));
   stageHooks.push(st=>{st.addEventListener('scroll',()=>requestAnimationFrame(pnUpdate),{passive:true});ro.observe(st)});
-  document.addEventListener('keydown',e=>{
+  {const kf=e=>{
     if(e.key!=='n'&&e.key!=='N')return;
     if(document.body.dataset.view!=='reader'||!$('#modal').hidden||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
     const t=e.target;if(t&&((t.tagName==='INPUT'&&t.type!=='range')||t.tagName==='TEXTAREA'||t.tagName==='SELECT'))return;
     e.preventDefault();ACTIONS.pageNums();
-  });
+  };document.addEventListener('keydown',kf);extraKeys.push(kf)}
   KEYS.push(['N','ページ番号の大きな表示をオン・オフ']);
 }

@@ -1,6 +1,6 @@
 'use strict';
 /* Read aloud with Gemini TTS (no local voices) */
-const TTS_DEFAULT_MODELS=['gemini-3.1-flash-tts-preview','gemini-2.5-flash-preview-tts','gemini-2.5-pro-preview-tts'];
+const TTS_DEFAULT_MODELS=['gemini-3.8-flash-tts','gemini-3.8-flash-lite-tts','gemini-3.1-flash-tts-preview','gemini-2.5-flash-preview-tts','gemini-2.5-pro-preview-tts'];
 const TTS_VOICES=[
   ['Kore','女性','しっかり'],['Zephyr','女性','明るい'],['Leda','女性','若々しい'],['Aoede','女性','軽やか'],['Callirrhoe','女性','おおらか'],
   ['Autonoe','女性','明るい'],['Despina','女性','なめらか'],['Erinome','女性','はっきり'],['Laomedeia','女性','元気'],['Achernar','女性','やわらか'],
@@ -69,24 +69,50 @@ function wavBlob(pcm,rate){
   v.setUint32(24,rate,true);v.setUint32(28,rate*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);W(36,'data');v.setUint32(40,pcm.length,true);
   return new Blob([b,pcm],{type:'audio/wav'});
 }
+
+// Gemini 3.8+ TTS reads the text verbatim; the reading style goes into speech_metadata (Interactions API)
+const newTtsApi=m=>{const v=/gemini-(\d+)\.(\d+)/.exec(m);return!!v&&(+v[1]>3||(+v[1]===3&&+v[2]>=8))};
+const fetchRetry=async(url,init)=>{let tries=0;for(;;){const r=await fetch(url,init);try{return await jsonOrThrow(r)}catch(e){if(e.status>=500&&tries++<1)continue;throw e}}};
+function audioBlob(bytes,mime){
+  if(bytes.length>12&&String.fromCharCode(...bytes.subarray(0,4))==='RIFF')return{blob:new Blob([bytes],{type:'audio/wav'}),sec:Math.max(0,bytes.length-44)/48000};
+  if(/mpeg|mp3|ogg/.test(mime||''))return{blob:new Blob([bytes],{type:mime.split(';')[0]}),sec:bytes.length/16000};
+  const rate=+((/rate=(\d+)/.exec(mime||'')||[])[1])||24000;
+  return{blob:wavBlob(bytes,rate),sec:bytes.length/(rate*2)};
+}
+async function ttsInteractions(key,model,voice,style,text,signal){
+  const item={type:'text',text};if(style)item.annotations=[{type:'speech_metadata',style}];
+  const j=await fetchRetry(`${GEM}/interactions`,{method:'POST',signal,headers:Gemini.hdr(key),body:JSON.stringify({model,input:[{type:'user_input',content:[item]}],response_format:{type:'audio'},generation_config:{speech_config:[{voice}]}})});
+  const blocks=(j.steps||[]).filter(s=>s.type==='model_output').flatMap(s=>s.content||[]).filter(c=>c.type==='audio'&&c.data);
+  const au=blocks[blocks.length-1]||j.output_audio;
+  if(!au||!au.data)throw new Error('音声が返ってきませんでした');
+  const r=audioBlob(b64u8(au.data),au.mime_type||au.mimeType);
+  const u=j.usage||j.usage_metadata||{};
+  r.inTok=u.total_input_tokens||u.input_tokens||0;r.outTok=u.total_output_tokens||u.output_tokens||0;
+  return r;
+}
+async function ttsGenerate(key,model,voice,style,text,signal){
+  // older TTS models take the direction in the prompt; mark the transcript clearly so only it is spoken
+  const prompt=style?`Synthesize speech for the transcript below. The notes are direction only: do NOT speak them. Speak ONLY the text under #### TRANSCRIPT.\n\n### DIRECTOR'S NOTES\n${style}\n\n#### TRANSCRIPT\n${text}`:text;
+  const j=await fetchRetry(`${GEM}/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',signal,headers:Gemini.hdr(key),body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}})});
+  const part=(j.candidates?.[0]?.content?.parts||[]).find(x=>x.inlineData&&x.inlineData.data);
+  if(!part){const fr=j.candidates?.[0]?.finishReason||j.promptFeedback?.blockReason;throw new Error('音声が返ってきませんでした'+(fr?`（${fr}）`:''))}
+  const r=audioBlob(b64u8(part.inlineData.data),part.inlineData.mimeType);
+  const u=j.usageMetadata||{};r.inTok=u.promptTokenCount||0;r.outTok=u.candidatesTokenCount||0;
+  return r;
+}
 const ttsAudioCache=new Map();
 async function ttsSynth(text,signal){
   const t=ttsCfg(),a=aiCfg(),model=ttsModel();const style=(t.style||'').trim();
   const ck=[model,t.voice,style,text].join('\u0001');
   if(ttsAudioCache.has(ck)){const v=ttsAudioCache.get(ck);ttsAudioCache.delete(ck);ttsAudioCache.set(ck,v);return Object.assign({},v,{hit:true})}
-  const prompt=style?`${style}:\n${text}`:text;
-  const body={contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:t.voice}}}}};
-  let j,tries=0;
-  for(;;){
-    const r=await fetch(`${GEM}/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',signal,headers:Gemini.hdr(a.key),body:JSON.stringify(body)});
-    try{j=await jsonOrThrow(r);break}catch(e){if(e.status>=500&&tries++<1)continue;throw e}
-  }
-  const part=(j.candidates?.[0]?.content?.parts||[]).find(x=>x.inlineData&&x.inlineData.data);
-  if(!part){const fr=j.candidates?.[0]?.finishReason||j.promptFeedback?.blockReason;throw new Error('音声が返ってきませんでした'+(fr?`（${fr}）`:''))}
-  const mime=part.inlineData.mimeType||'';const bytes=b64u8(part.inlineData.data);
-  const blob=/wav|mpeg|mp3|ogg/.test(mime)?new Blob([bytes],{type:mime.split(';')[0]}):wavBlob(bytes,+((/rate=(\d+)/.exec(mime)||[])[1])||24000);
-  const u=j.usageMetadata||{};const[pi,po]=ttsPrice(model);
-  const v={url:URL.createObjectURL(blob),cost:((u.promptTokenCount||0)*pi+(u.candidatesTokenCount||0)*po)/1e6*USDJPY};
+  let res;
+  if(newTtsApi(model)){
+    try{res=await ttsInteractions(a.key,model,t.voice,style,text,signal)}
+    catch(e){if(e.name==='AbortError'||!(e.status===404||e.status===400))throw e;console.warn('interactions',e);res=await ttsGenerate(a.key,model,t.voice,style,text,signal)}
+  }else res=await ttsGenerate(a.key,model,t.voice,style,text,signal);
+  const[pi,po]=ttsPrice(model);
+  const outTok=res.outTok||Math.round(res.sec*25),inTok=res.inTok||Math.round(text.length*(/[　-鿿]/.test(text)?1:0.3)+style.length/3);
+  const v={url:URL.createObjectURL(res.blob),cost:(inTok*pi+outTok*po)/1e6*USDJPY};
   ttsAudioCache.set(ck,v);
   while(ttsAudioCache.size>60){const[k0,o]=ttsAudioCache.entries().next().value;ttsAudioCache.delete(k0);URL.revokeObjectURL(o.url)}
   return v;
@@ -113,7 +139,11 @@ async function ttsPageText(c,signal,onStep){
   }
   return{label:g.length>1?`p.${g[0]+1}-${g[g.length-1]+1}`:`p.${g[0]+1}`,text:out.join('\n')};
 }
-function ttsStatus(msg,cls){const el=$('#ttsMsg');if(!el)return;el.textContent=msg;el.className=cls||'';const sp=$('#ttsCost');if(sp)sp.textContent=TTS.spent?`今回 ${TTS.spent<1?'1円未満':'約'+Math.round(TTS.spent)+'円'}`:''}
+const monthKey=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`};
+function ttsMonth(){const t=ttsCfg();if(!t.spend||t.spend.m!==monthKey())t.spend={m:monthKey(),yen:0};return t.spend}
+function ttsAddSpend(y){TTS.spent+=y;const sp=ttsMonth();sp.yen=Math.round((sp.yen+y)*100)/100;Store.saveSoon()}
+const yenTxt=v=>v<1?'1円未満':'約'+Math.round(v)+'円';
+function ttsStatus(msg,cls){const el=$('#ttsMsg');if(!el)return;el.textContent=msg;el.className=cls||'';const sp=$('#ttsCost');if(sp){const mo=ttsMonth().yen;sp.textContent=TTS.spent||mo?`起動後 ${yenTxt(TTS.spent)}・今月 ${yenTxt(mo)}`:''}}
 function ttsButtons(){
   const pb=$('#ttsPlay');if(!pb)return;
   pb.innerHTML=TTS.state==='playing'||TTS.state==='loading'?TTS_IC.pause:TTS_IC.play;
@@ -141,7 +171,7 @@ async function ttsSpeak(text,label,src){
   ttsPlayIdx(0,gen);
 }
 window.ttsSpeak=ttsSpeak;
-const ttsGet=(i,gen)=>{const it=TTS.items[i];if(!it)return null;if(!it.p){it.p=ttsSynth(it.text,TTS.ctrl.signal).then(v=>{if(gen===TTS.gen&&!v.hit)TTS.spent+=v.cost;return v});it.p.catch(()=>{})}return it.p};
+const ttsGet=(i,gen)=>{const it=TTS.items[i];if(!it)return null;if(!it.p){it.p=ttsSynth(it.text,TTS.ctrl.signal).then(v=>{if(!v.hit)ttsAddSpend(v.cost);return v});it.p.catch(()=>{})}return it.p};
 async function ttsPlayIdx(i,gen){
   if(gen!==TTS.gen)return;
   TTS.idx=i;TTS.state='loading';ttsButtons();
@@ -296,7 +326,7 @@ body.immersive #ttsBar{opacity:.35}body.immersive #ttsBar:hover{opacity:1}
       h('button',{class:'ic',id:'ttsPlay',onclick:ttsToggle,html:TTS_IC.play}),
       h('button',{class:'ic',title:'最初からもう一度（作った音声を使うので無料）',onclick:ttsReplay,html:TTS_IC.again}),
       h('button',{class:'ic',title:'止める',onclick:()=>{ttsStop(true);ttsStatus('止めました')},html:TTS_IC.stop}),
-      h('span',{id:'ttsMsg'}),h('span',{id:'ttsCost',title:'この起動中に読み上げに使った料金の目安'}),
+      h('span',{id:'ttsMsg'}),h('span',{id:'ttsCost',title:'読み上げ料金の目安。起動後＝アプリを起動してから（閉じると0）、今月＝毎月1日に0に戻ります。⟲（もう一度）は無料。画像ページの文字読み取り代は含みません。正確な請求額は Google AI Studio で確認できます'}),
       h('button',{title:'閉じる',onclick:()=>ttsStop()},'✕')),
     h('div',{class:'r2'},mSel,vSel,rSel,h('label',{title:'ページを読み終えたら次のページへ進んで読み続けます'},cont,'続けて読む')),
     h('div',{class:'r2'},style));
@@ -307,12 +337,12 @@ body.immersive #ttsBar{opacity:.35}body.immersive #ttsBar:hover{opacity:1}
   ($('#b-pn')||$('#b-bm')).before(btn);
   window.ttsFillModels=fillModels;
 
-  document.addEventListener('keydown',e=>{
+  {const kf=e=>{
     if(e.key!=='r'&&e.key!=='R')return;
     if(document.body.dataset.view!=='reader'||!$('#modal').hidden||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
     const tg=e.target;if(tg&&((tg.tagName==='INPUT'&&tg.type!=='range')||tg.tagName==='TEXTAREA'||tg.tagName==='SELECT'))return;
     e.preventDefault();TTS.sel=ttsSelection();ACTIONS.tts();
-  });
+  };document.addEventListener('keydown',kf);extraKeys.push(kf)}
   KEYS.push(['R','読み上げ（選んだ文字、なければ表示中のページ）・止める']);
 
   // stop when the book goes away or another tab comes forward

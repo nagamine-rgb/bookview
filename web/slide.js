@@ -82,13 +82,13 @@ body.immersive #ssBar{opacity:.35}body.immersive #ssBar:hover{opacity:1}
   ($('#b-tts')||$('#b-bm')).before(btn);
   ssRender();
 
-  document.addEventListener('keydown',e=>{
+  {const kf=e=>{
     if(e.key!=='p'&&e.key!=='P')return;
     if(document.body.dataset.view!=='reader'||!$('#modal').hidden||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;
     const t=e.target;if(t&&((t.tagName==='INPUT'&&t.type!=='range')||t.tagName==='TEXTAREA'||t.tagName==='SELECT'))return;
     e.preventDefault();
     if(!SS.on)ssStart();else ssToggle();
-  });
+  };document.addEventListener('keydown',kf);extraKeys.push(kf)}
   KEYS.push(['P','自動でページを進める（スライドショー）・一時停止']);
 
   // turning the page yourself restarts the countdown; stop when the book goes away

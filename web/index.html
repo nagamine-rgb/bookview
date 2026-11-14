@@ -991,7 +991,7 @@ ${recolor?`body *{color:inherit!important;background-color:transparent!important
     return pre+css;
   }
   bind(d){
-    d.addEventListener('keydown',e=>onKey(e));
+    d.addEventListener('keydown',e=>{onKey(e);if(!e.defaultPrevented)for(const f of extraKeys)f(e)});
     d.addEventListener('wheel',e=>onWheel(e),{passive:false});
     d.addEventListener('click',e=>this.onClick(e));
     let raf=0;
@@ -1009,7 +1009,7 @@ ${recolor?`body *{color:inherit!important;background-color:transparent!important
     }
     const sel=this.doc.getSelection();if(sel&&!sel.isCollapsed)return;
     const fx=e.clientX/this.m.W;
-    if(fx<0.3)goLeft();else if(fx>0.7)goRight();else toggleUI();
+    if(fx<0.3)goLeft();else if(fx>0.7)goRight();
   }
   measure(){
     const se=this.doc.scrollingElement||this.doc.documentElement,m=this.m;
@@ -1423,6 +1423,8 @@ function onKey(e){
   if(ok)e.preventDefault();
 }
 document.addEventListener('keydown',onKey);
+// keys added by other scripts; also run for key presses inside the EPUB/text frame
+const extraKeys=[];
 
 /* wheel */
 let wheelAcc=0,wheelLock=0;
@@ -1454,7 +1456,7 @@ function wireStage(st){
     const dx=e.clientX-p.x,dy=e.clientY-p.y;
     if(!p.moved){
       const r=st.getBoundingClientRect(),fx=(e.clientX-r.left)/r.width;
-      if(fx<0.3)goLeft();else if(fx>0.7)goRight();else toggleUI();
+      if(fx<0.3)goLeft();else if(fx>0.7)goRight();
       return;
     }
     if(p.t!=='mouse'&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5&&!(st.scrollWidth>st.clientWidth+2))dx<0?goRight():goLeft();
@@ -1722,7 +1724,7 @@ async function importData(){
 const KEYS=[
   ['← →','ページ送り（綴じ方向に合わせて自動で入れ替わります）'],
   ['Space / PageDown / ↓','次へ　（Shift+Space / PageUp / ↑ で前へ）'],
-  ['クリック','画面の左側・右側でページ送り、中央でバーの表示・非表示'],
+  ['クリック','画面の左側・右側でページ送り'],
   ['ホイール','ページ送り（Ctrl+ホイールで拡大縮小）'],
   ['Home / End','最初・最後へ'],
   ['B','しおりを追加・編集'],
