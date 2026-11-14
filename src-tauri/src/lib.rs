@@ -398,7 +398,12 @@ fn focus_window(app: AppHandle, label: String) -> Result<(), String> {
 
 #[tauri::command]
 fn send_to_window(app: AppHandle, label: String, event: String, payload: serde_json::Value) -> Result<(), String> {
-    app.emit_to(label.as_str(), event.as_str(), payload).map_err(|e| e.to_string())
+    // every window's listener sees the event, so the payload names the window it is meant for
+    let mut p = payload;
+    if let Some(o) = p.as_object_mut() {
+        o.insert("_to".into(), serde_json::Value::String(label.clone()));
+    }
+    app.emit_to(label.as_str(), event.as_str(), p).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -617,7 +622,7 @@ pub fn run() {
             }
             if !files.is_empty() {
                 let target = if app.get_webview_window("main").is_some() { "main".to_string() } else { app.webview_windows().keys().next().cloned().unwrap_or_default() };
-                let _ = app.emit_to(target.as_str(), "open-files", files);
+                let _ = app.emit_to(target.as_str(), "open-files", serde_json::json!({"_to": target, "files": files}));
             }
         }))
         .manage(StoreState { data: Mutex::new(None), books_open: Mutex::new(HashMap::new()) })

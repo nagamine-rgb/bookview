@@ -87,10 +87,12 @@ function renderTabs(){
 }
 // a tab dragged in from another window
 {
+  // accept a tab from another window anywhere in this window (highlighted on the top bar)
   const bar=$('#bar');
-  bar.addEventListener('dragover',e=>{if(!Drag.tab&&e.dataTransfer.types.includes('text/plain')){e.preventDefault();e.dataTransfer.dropEffect='move';bar.classList.add('tabdrop')}});
-  bar.addEventListener('dragleave',e=>{if(!bar.contains(e.relatedTarget))bar.classList.remove('tabdrop')});
-  bar.addEventListener('drop',e=>{
+  const isTabDrag=e=>!Drag.tab&&e.dataTransfer&&e.dataTransfer.types.includes('text/plain')&&!e.dataTransfer.types.includes('Files');
+  document.addEventListener('dragover',e=>{if(isTabDrag(e)){e.preventDefault();e.dataTransfer.dropEffect='move';bar.classList.add('tabdrop')}});
+  document.addEventListener('dragleave',e=>{if(!e.relatedTarget)bar.classList.remove('tabdrop')});
+  document.addEventListener('drop',e=>{
     bar.classList.remove('tabdrop');
     if(Drag.tab)return;
     const s=e.dataTransfer.getData('text/plain')||'';
@@ -176,9 +178,9 @@ async function tabsBoot(){
   if(!isNative)return;
   try{MyLabel=await invoke('my_label')}catch(_){}
   TAURI.event.listen('store-changed',ev=>{const p=ev.payload;if(p&&p.from!==MyLabel)applyRemoteOps(p.ops||[])});
-  TAURI.event.listen('focus-tab',ev=>{const t=App.tabs.find(x=>x.key===ev.payload.key);if(t)activateTab(t)});
-  TAURI.event.listen('tab-moved',ev=>{const t=App.tabs.find(x=>x.key===ev.payload.key);if(t)closeTabUI(t)});
-  TAURI.event.listen('open-tab',async ev=>{const d=ev.payload;invoke('focus_window',{label:MyLabel}).catch(()=>{});App.movingKey=d.key;try{await openPath(d.path)}finally{App.movingKey=null}});
+  TAURI.event.listen('focus-tab',ev=>{if(!ev.payload||ev.payload._to!==MyLabel)return;const t=App.tabs.find(x=>x.key===ev.payload.key);if(t)activateTab(t)});
+  TAURI.event.listen('tab-moved',ev=>{if(!ev.payload||ev.payload._to!==MyLabel)return;const t=App.tabs.find(x=>x.key===ev.payload.key);if(t)closeTabUI(t)});
+  TAURI.event.listen('open-tab',async ev=>{if(!ev.payload||ev.payload._to!==MyLabel)return;const d=ev.payload;invoke('focus_window',{label:MyLabel}).catch(()=>{});App.movingKey=d.key;try{await openPath(d.path)}finally{App.movingKey=null}});
   addEventListener('beforeunload',()=>{Store.save()});
   // a window opened by dragging a tab out: open its books
   const q=new URLSearchParams(location.search).get('open');

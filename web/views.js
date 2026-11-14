@@ -317,6 +317,6 @@ ACTIONS.resetAll=async()=>{
     scanShelf();
     await tabsBoot();
     if(MyLabel==='main')try{const files=await invoke('initial_files');if(files&&files.length)openPath(files[0])}catch(e){}
-    try{TAURI.event.listen('open-files',ev=>{const f=ev.payload;if(f&&f.length)openPath(f[0])})}catch(e){}
+    try{TAURI.event.listen('open-files',ev=>{const p=ev.payload||{};if(p._to!==MyLabel)return;const f=p.files;if(f&&f.length)openPath(f[0])})}catch(e){}
   }
 })();
