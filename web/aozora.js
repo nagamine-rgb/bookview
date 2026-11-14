@@ -170,7 +170,7 @@ function plainParse(text,fallbackTitle){
 }
 
 // Builds an object with the same shape ReflowReader expects from parseEpub()
-function textBookEp(parsed,assets,assetBase){
+function textBookEp(parsed,assets,assetBase,fsDir){
   const vfiles=new Map();
   const wm=parsed.vertical?'html{writing-mode:vertical-rl;-webkit-writing-mode:vertical-rl}':'';
   parsed.chapters.forEach((c,i)=>vfiles.set(`text/c${i}.xhtml`,`<!DOCTYPE html><html xmlns="http://www.w3.org/1999/xhtml" lang="ja"><head><meta charset="utf-8"/><style>${TEXT_CSS}${wm}</style></head><body>${c.html}</body></html>`));
@@ -178,6 +178,8 @@ function textBookEp(parsed,assets,assetBase){
     if(!p)return null;
     if(vfiles.has(p))return{name:p,async:()=>Promise.resolve(vfiles.get(p)),_data:{uncompressedSize:vfiles.get(p).length}};
     if(assets){const q=(assetBase?assetBase+'/':'')+p;return assets.file(q)||Object.values(assets.files).find(z=>z.name.toLowerCase()===q.toLowerCase())||null}
+    // a .txt opened from disk: illustrations sit next to the file (images only, never outside its folder)
+    if(fsDir&&/\.(png|jpe?g|gif|bmp|webp)$/i.test(p)&&!/(^|[\\/])\.\.([\\/]|$)|^[\\/]|^[a-z]:/i.test(p))return{name:p,async:()=>invoke('read_file',{path:fsDir+'/'+p})};
     return null;
   };
   const toc=[];const stack=[{level:0,children:toc}];
@@ -194,17 +196,18 @@ function textBookEp(parsed,assets,assetBase){
     isText:true,author:parsed.author,
   };
 }
-async function openTextBytes(u8,{name,key,type,assets,assetBase}){
+async function openTextBytes(u8,{name,key,type,assets,assetBase,fsDir}){
   const text=decodeText(u8);
   const aoz=isAozora(text);
   if(aoz)await Gaiji.load();
   const parsed=aoz?aozoraParse(text,stripExt(name)):plainParse(text,stripExt(name));
-  const ep=textBookEp(parsed,assets,assetBase);
+  const ep=textBookEp(parsed,assets,assetBase,fsDir);
   const title=(aoz&&parsed.title)?parsed.title:stripExt(name);
   return startReader({key,name:title,type,defaults:{dir:parsed.vertical?'rtl':'ltr',spread:innerWidth>=1100&&!parsed.vertical},create:(st,o)=>new ReflowReader(ep,st,o)});
 }
 async function openTextFile(file){
-  return openTextBytes(new Uint8Array(await file.arrayBuffer()),{name:file.name,key:`txt:${file.name}:${file.size}`,type:'テキスト'});
+  const fsDir=typeof isNative!=='undefined'&&isNative&&App.openingPath?App.openingPath.replace(/[\\/][^\\/]*$/,''):null;
+  return openTextBytes(new Uint8Array(await file.arrayBuffer()),{name:file.name,key:`txt:${file.name}:${file.size}`,type:'テキスト',fsDir});
 }
 async function openTextZip(zip,entry,file){
   const u8=new Uint8Array(await entry.async('arraybuffer'));

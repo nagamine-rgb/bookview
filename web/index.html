@@ -949,12 +949,12 @@ ${recolor?`body *{color:inherit!important;background-color:transparent!important
     }
     for(const s of [...doc.getElementsByTagName('script')])s.remove();
     for(const img of [...doc.getElementsByTagName('img')]){
-      const s=img.getAttribute('src');if(s){const u=await this.res(base,s);if(u)img.setAttribute('src',u)}
+      const s=img.getAttribute('src');if(s&&!/^data:/i.test(s)){const u=await this.res(base,s);if(u)img.setAttribute('src',u);else{img.replaceWith(Object.assign(doc.createElement('span'),{className:'imgmissing',textContent:`［画像：${(()=>{const f=s.split(/[\/]/).pop();try{return decodeURIComponent(f)}catch(e){return f}})().slice(0,60)}］`}));continue}}
       img.removeAttribute('srcset');
     }
     for(const im of [...doc.getElementsByTagNameNS(SVGNS,'image')]){
       const s=im.getAttributeNS(XLINK,'href')||im.getAttribute('href');
-      if(s){const u=await this.res(base,s);if(u){im.setAttributeNS(XLINK,'xlink:href',u);im.setAttribute('href',u)}}
+      if(s&&!/^data:/i.test(s)){const u=await this.res(base,s);if(u){im.setAttributeNS(XLINK,'xlink:href',u);im.setAttribute('href',u)}else{im.removeAttributeNS(XLINK,'href');im.removeAttribute('href')}}
     }
     return{doc,css};
   }
@@ -1296,7 +1296,7 @@ function afterNav(){
   $('#pgTop').textContent=r.kind==='pages'?'p.'+r.posLabel().replace(' / ',' / '):r.posLabel().split('　').slice(-2).join(' ');
   const sk=$('#seek');if(!seeking)sk.value=Math.round(r.progress()*1000);
   sk.style.direction=c.opts.dir==='rtl'?'rtl':'ltr';
-  c.meta.pos=r.getPos();c.meta.progress=r.progress();c.meta.t=Date.now();Store.saveSoon();
+  c.meta.pos=r.getPos();c.meta.progress=r.progress();c.meta.t=Date.now();Store.saveSoon([c.key]);
   refreshStar();
   if(panelTab&&!$('#panel').hidden)markPanel();
   document.title=c.name+' - ブックビューア';
@@ -1321,7 +1321,7 @@ function setOpt(k,v){
   c.opts[k]=v;
   if(['dir','spread','cover','fit','wmode'].includes(k))c.meta.opts[k]=v;
   if(k==='fontScale'||k==='theme')Store.data.prefs[k]=v;
-  Store.saveSoon();refreshToolbar();
+  Store.saveSoon([c.key]);refreshToolbar();
   const p=c.reader.setOpt(k,v);
   if(k==='dir'){afterNav();c.reader.kind==='pages'&&c.reader.render()}
   return p;

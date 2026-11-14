@@ -12,11 +12,22 @@ function snapOf(d){
   return o;
 }
 function syncInit(){Sync.snap=snapOf(Store.data)}
-Store.save=function(){
-  clearTimeout(this._t);
+// keys: only compare these books (page turns); without it every book is compared
+Store.saveSoon=function(keys){
+  if(!keys)this._keys=null;else if(this._t&&this._keys===null){}else this._keys=[...new Set([...(this._keys||[]),...keys])];
+  clearTimeout(this._t);this._t=setTimeout(()=>{const k=this._keys;this._keys=undefined;this._t=0;this.save(k||undefined)},1500);
+};
+Store.save=function(onlyKeys){
+  if(!onlyKeys){clearTimeout(this._t);this._t=0;this._keys=undefined}
   if(!isNative){try{localStorage.setItem('bookview-data',JSON.stringify(this.data))}catch(e){}return Promise.resolve()}
   if(!Sync.snap)syncInit();
-  const now=snapOf(this.data),old=Sync.snap,ops=[];
+  const old=Sync.snap,ops=[];
+  if(onlyKeys){
+    for(const k of onlyKeys){const v=this.data.books[k];if(!v){if(k in old.books){ops.push({op:'del',path:['books',k]});delete old.books[k]}continue}const j=JSON.stringify(v);if(old.books[k]!==j){ops.push({op:'set',path:['books',k],value:v});old.books[k]=j}}
+    for(const[k,v]of Object.entries(this.data.prefs||{})){const j=JSON.stringify(v);if(old.prefs[k]!==j){ops.push({op:'set',path:['prefs',k],value:v});old.prefs[k]=j}}
+    return ops.length?invoke('store_patch',{ops}).catch(e=>console.warn('store',e)):Promise.resolve();
+  }
+  const now=snapOf(this.data);
   for(const top of['books','prefs']){
     for(const[k,v]of Object.entries(now[top]))if(old[top][k]!==v)ops.push({op:'set',path:[top,k],value:this.data[top][k]});
     for(const k of Object.keys(old[top]))if(!(k in now[top]))ops.push({op:'del',path:[top,k]});
