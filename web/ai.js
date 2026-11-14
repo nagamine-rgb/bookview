@@ -288,14 +288,64 @@ async function rangeParts(c,rg,onProg){
   return parts;
 }
 
+/* ---- chat summary ---- */
+async function summarizeOld(){
+  const a=aiCfg();if(!a.key||Chat.summarizing)return;
+  const keep=8;if(Chat.msgs.length-(Chat.sumUpto||0)<=keep*2)return;
+  let cut=Chat.msgs.length-keep;while(cut<Chat.msgs.length&&Chat.msgs[cut].role!=='user')cut++;
+  if(cut<=(Chat.sumUpto||0))return;
+  const key=Chat.key;Chat.summarizing=true;
+  try{
+    const lines=Chat.msgs.slice(Chat.sumUpto||0,cut).map(m=>(m.role==='user'?'読者: ':'AI: ')+(m.chip?`（${m.chip}）`:'')+(m.text||'').slice(0,4000)).join('\n\n');
+    const prompt=`次は電子書籍の読者とAIの会話です。${Chat.summary?'これまでの要約と、その続きの会話です。':''}あとで会話を続けられるように、話題・読者の関心・AIが説明した要点・未解決の質問を、日本語で800字以内に要約してください。\n\n${Chat.summary?'【これまでの要約】\n'+Chat.summary+'\n\n【続きの会話】\n':''}${lines}`;
+    const r=await fetch(`${GEM}/models/${encodeURIComponent(aiModel())}:generateContent`,{method:'POST',headers:Gemini.hdr(a.key),body:JSON.stringify({contents:[{role:'user',parts:[{text:prompt}]}],generationConfig:{maxOutputTokens:2048}})});
+    const j=await jsonOrThrow(r);
+    const t=(j.candidates?.[0]?.content?.parts||[]).filter(p=>!p.thought).map(p=>p.text||'').join('').trim();
+    if(t&&Chat.key===key){Chat.summary=t;Chat.sumUpto=cut;saveChat()}
+  }catch(e){console.warn('summary',e)}finally{Chat.summarizing=false}
+}
+
 /* ---- chat state ---- */
 const Chat={key:null,msgs:[],bookSent:false,busy:false,ctrl:null};
 function bookAi(){const c=App.cur;if(!c)return null;return c.meta.ai||(c.meta.ai={})}
-function chatReset(){Chat.key=App.cur?App.cur.key:null;Chat.msgs=[];Chat.bookSent=false;Chat.rangeSent=null;renderChatEmpty();renderRangeUI();updatePreview()}
+function userParts(m){return[{type:'text',text:(m.chip?`（このとき添付したもの：${m.chip.replace(/^\S+\s*/,'')}）\n`:'')+m.text}]}
+function saveChat(){
+  const c=App.cur;if(!c||Chat.key!==c.key)return;const ba=c.meta.ai||(c.meta.ai={});
+  let msgs=Chat.msgs.map(m=>({role:m.role,text:m.text||'',chip:m.chip||'',t:m.t||Date.now()}));
+  let cut=Math.max(0,msgs.length-80);if(cut%2)cut++;
+  ba.chat=msgs.slice(cut);ba.summary=Chat.summary||'';ba.sumUpto=Math.max(0,(Chat.sumUpto||0)-cut);
+  if(cut){Chat.msgs=Chat.msgs.slice(cut);Chat.sumUpto=ba.sumUpto}
+  Store.saveSoon();
+}
+function chatReset(clear){
+  const c=App.cur;Chat.key=c?c.key:null;Chat.bookSent=false;Chat.rangeSent=null;
+  const ba=c&&(c.meta.ai||(c.meta.ai={}));
+  if(clear&&ba){ba.chat=[];ba.summary='';ba.sumUpto=0;Store.saveSoon()}
+  Chat.msgs=ba&&ba.chat?ba.chat.map(m=>({role:m.role,text:m.text,chip:m.chip,t:m.t,parts:m.role==='user'?userParts(m):[{type:'text',text:m.text}]})):[];
+  Chat.summary=ba&&ba.summary||'';Chat.sumUpto=ba&&ba.sumUpto||0;
+  renderChatEmpty();
+  if(Chat.msgs.length){
+    $('#aiLog').replaceChildren(h('div',{class:'aidiv'},`前回までの会話（${Chat.msgs.length}件）`));
+    for(const m of Chat.msgs){if(m.role==='user')addMsg('u',m.text,m.chip);else addMsg('a',md(m.text))}
+  }
+  renderRangeUI();updatePreview();updateMemoBtn();
+}
 function aiScope(){const b=bookAi();const s=(b&&b.scope)||Store.data.prefs.aiScope||'page';return s==='book'?'range':s}
 function setScope(s){const b=bookAi();if(b)b.scope=s;Store.data.prefs.aiScope=s;Store.saveSoon();$$('.aiscope [data-scope]').forEach(x=>x.classList.toggle('on',x.dataset.scope===s));renderRangeUI();updatePreview()}
 $$('.aiscope [data-scope]').forEach(b=>b.addEventListener('click',()=>setScope(b.dataset.scope)));
 function validCache(){const b=bookAi();const c=b&&b.cache;return c&&c.model===aiModel()&&c.expire>Date.now()+60000?c:null}
+const TONES={
+  polite:{name:'丁寧',text:'丁寧語（です・ます）で、落ち着いた口調で話してください。'},
+  friendly:{name:'フレンドリー',text:'Geminiアプリで話すときのように、親しみやすく明るい口調で話してください。「〜だね」「〜だよ」のような柔らかい言い方や、ひとことの共感・感想を交えてかまいません。ただし説明は要点をおさえて、長くなりすぎないようにしてください。'},
+  casual:{name:'くだけた',text:'友だちと本の話をしているような、くだけた口調（タメ口）で話してください。'},
+  custom:{name:'自由入力',text:''},
+};
+function toneText(){const a=aiCfg();const t=a.tone||'friendly';return t==='custom'?(a.toneCustom||'').trim():TONES[t]?.text||''}
+function extraInstr(){
+  const out=[];const tt=toneText();if(tt)out.push('話し方：'+tt);
+  const memo=App.cur&&App.cur.meta.ai&&App.cur.meta.ai.memo;if(memo&&memo.trim())out.push('この本について読者が書いた覚え書き（いつも考慮してください）：\n'+memo.trim());
+  return out.join('\n\n');
+}
 function systemPrompt(){return `あなたは電子書籍リーダー「BookView」に組み込まれた読書アシスタントです。読者は『${App.cur.name}』を読んでいます。添付されたページや本文をもとに、日本語でわかりやすく正確に答えてください。本文に書かれていないことを答えるときは、推測や一般知識であることを明記してください。ページ番号は、このアプリが付けた番号（[p.12] のように示し、画像の左上にも赤く書き込んであります）だけを使ってください。画像の中に印刷されている本のページ番号は使わないでください。`}
 const fmtN=n=>n==null?'-':n>=10000?(n/10000).toFixed(1)+'万':String(n);
 const yen=v=>v<1?'1円未満':`約${Math.round(v)}円`;
@@ -482,13 +532,13 @@ async function sendChat(text,forceScope){
   parts.push({type:'text',text});
   pending.remove();
   addMsg('u',text,chip);
-  Chat.msgs.push({role:'user',parts});
+  Chat.msgs.push({role:'user',parts,text,chip,t:Date.now()});
   const out=addMsg('a','');const body=out.querySelector('.body');
   let acc='',usage=null,raf=0;
   Chat.busy=true;Chat.ctrl=new AbortController();$('#aiSend').textContent='停止';
   const build=useCache=>{
     let seen=0;
-    const hist=[...Chat.msgs].reverse().map(m=>{
+    const hist=Chat.msgs.slice(Chat.sumUpto||0).reverse().map(m=>{
       if(m.role!=='user')return m;seen++;
       let ps=m.parts;
       if(useCache)ps=ps.filter(p=>!p.book);
@@ -496,7 +546,10 @@ async function sendChat(text,forceScope){
       return{role:'user',parts:ps};
     }).reverse();
     const contents=hist.map(m=>({role:m.role==='assistant'?'model':'user',parts:gemParts(m.parts)}));
-    return useCache?{cachedContent:cache.name,contents}:{systemInstruction:{parts:[{text:systemPrompt()}]},contents};
+    if(Chat.summary&&(Chat.sumUpto||0)>0&&contents[0])contents[0].parts.unshift({text:`【これまでの会話の要約】\n${Chat.summary}`});
+    const ins=extraInstr();
+    if(useCache){const last=contents[contents.length-1];if(ins&&last)last.parts.unshift({text:`【指示】\n${ins}`});return{cachedContent:cache.name,contents}}
+    return{systemInstruction:{parts:[{text:systemPrompt()+(ins?'\n\n'+ins:'')}]},contents};
   };
   const run=async useCache=>{
     for await(const ev of Gemini.stream(a.key,model,build(useCache),Chat.ctrl.signal)){
@@ -526,7 +579,8 @@ async function sendChat(text,forceScope){
   }finally{
     cancelAnimationFrame(raf);body.innerHTML=md(acc);
     Chat.busy=false;Chat.ctrl=null;$('#aiSend').textContent='送信';
-    Chat.msgs.push({role:'assistant',parts:[{type:'text',text:acc}]});
+    Chat.msgs.push({role:'assistant',parts:[{type:'text',text:acc}],text:acc,t:Date.now()});
+    saveChat();summarizeOld();
     const meta=h('div',{class:'meta'},h('span',{},model),usage?h('span',{},`入力 ${fmtN(usage.in)}${usage.cached?`（保存分 ${fmtN(usage.cached)}）`:''} / 出力 ${fmtN(usage.out)}`):null,
       h('button',{onclick:()=>{navigator.clipboard.writeText(acc).then(()=>toast('コピーしました'),()=>toast('コピーできませんでした'))}},'コピー'));
     out.append(meta);$('#aiLog').scrollTop=$('#aiLog').scrollHeight;
@@ -546,7 +600,18 @@ function toggleAI(force){
   }
 }
 ACTIONS.ai=()=>toggleAI();
-ACTIONS.aiClear=()=>{chatReset();toast('会話をリセットしました（Googleに保存した本文はそのまま使えます）',3500)};
+ACTIONS.aiClear=async()=>{
+  if(!App.cur)return;
+  if(Chat.msgs.length){const ok=await modal({title:'AIとの会話を消去',body:h('div',{class:'mbody'},'この本のAIとの会話をすべて消します。消した会話は、これからAIに送りません。範囲のキャッシュとメモは残ります。'),buttons:[{label:'キャンセル',value:null},{label:'消去する',danger:true,value:true}]});if(!ok)return}
+  chatReset(true);toast('会話を消去しました');
+};
+function updateMemoBtn(){const b=$('#b-memo');if(!b)return;const m=App.cur&&App.cur.meta.ai&&App.cur.meta.ai.memo;b.classList.toggle('on',!!(m&&m.trim()));b.title=m&&m.trim()?'この本のメモ（AIにいつも伝えます）：'+m.trim().slice(0,60):'この本のメモ（AIにいつも伝えること）'}
+ACTIONS.aiMemo=async()=>{
+  const c=App.cur;if(!c)return;const ba=c.meta.ai||(c.meta.ai={});
+  const ta=h('textarea',{rows:6,placeholder:'例：資格試験の勉強用に読んでいます。用語は試験でよく出る順に教えて。\n例：主人公は「ドロシー」、恋人は「バド」。'});ta.value=ba.memo||'';
+  const v=await modal({title:'この本のメモ',wide:true,body:h('div',{class:'form'},h('div',{class:'hint'},'ここに書いたことは、この本でAIに質問するたびに一緒に伝えます。'),ta),buttons:[{label:'キャンセル',value:null},{label:'保存',primary:true,value:()=>ta.value}]});
+  if(v==null)return;ba.memo=v.trim();Store.saveSoon();updateMemoBtn();toast(ba.memo?'メモを保存しました':'メモを消しました');
+};
 {
   const rz=$('#aiResize');let st=null;
   rz.addEventListener('pointerdown',e=>{st={x:e.clientX,w:$('#ai').offsetWidth};rz.setPointerCapture(e.pointerId)});
@@ -563,6 +628,7 @@ ACTIONS.aiClear=()=>{chatReset();toast('会話をリセットしました（Goog
     if(c&&!c.meta.thumb&&!c.meta.hasThumb)makeBookThumb(c).catch(()=>{});
     return r;
   };
+  const origClose=closeReader;closeReader=function(){if(Chat.ctrl)Chat.ctrl.abort();origClose();Chat.key=null};
   const origNav=afterNav;
   afterNav=function(){origNav();if(!$('#ai').hidden){if(!$('#aiRange').contains(document.activeElement))renderRangeUI();updatePreview()}};
 }
@@ -595,20 +661,24 @@ ACTIONS.aiSettings=async()=>{
       st.className='st ok';st.textContent=`✓ ${m} に接続できました（応答: ${t.trim().slice(0,30)}）`}
     catch(e){st.className='st ng';st.textContent='✕ '+(e.message||e)+hintFor(e)}
   }},'接続テスト');
+  const toneSel=h('select',{class:'sel'},Object.entries(TONES).map(([k,t])=>h('option',{value:k},t.name)));toneSel.value=a.tone||'friendly';
+  const toneTa=h('textarea',{rows:2,placeholder:'例：関西弁で話して ／ 先生のように丁寧に教えて ／ 短く端的に'});toneTa.value=a.toneCustom||'';toneTa.hidden=toneSel.value!=='custom';
+  const toneDesc=h('div',{class:'st'});const showTone=()=>{toneTa.hidden=toneSel.value!=='custom';toneDesc.textContent=toneSel.value==='custom'?'好きな話し方やキャラクターを書いてください。':TONES[toneSel.value].text};showTone();toneSel.addEventListener('change',showTone);
   const cacheOn=h('input',{type:'checkbox'});cacheOn.checked=!!a.cache;
   const ttl=h('select',{class:'sel'},[15,30,60,120,240].map(m=>h('option',{value:m},m>=60?`${m/60}時間`:`${m}分`)));ttl.value=String(a.ttl);
   const box=h('div',{},
     !isNative?h('div',{class:'hint',style:'margin-bottom:10px;color:#e9c48a'},'※ Web版ではAIに接続できません。設定はWindowsアプリ版で行ってください。'):null,
     h('div',{class:'prov'},h('h3',{},'Google Gemini',h('a',{href:KEY_URL,onclick:e=>{e.preventDefault();openExternal(KEY_URL)}},'APIキーを取得 ↗')),
       h('div',{class:'row'},key,showKey),h('div',{class:'row'},extra,fetchList,test),st),
-    h('div',{class:'prov'},h('h3',{},'本全体を送るときの保存（キャッシュ）'),
+    h('div',{class:'prov'},h('h3',{},'AIの話し方'),h('div',{class:'row'},toneSel),toneTa,toneDesc,h('div',{class:'st'},'推測は推測と言う・ページ番号はアプリの番号を使う、という指示はどの話し方でも守らせます。')),
+    h('div',{class:'prov'},h('h3',{},'範囲を送るときの保存（キャッシュ）'),
       h('label',{class:'chk'},cacheOn,' 本の全文をGoogleに一時保存して、続く質問の料金を下げる'),
       h('div',{class:'row'},h('span',{style:'flex:none;font-size:12px;color:var(--muted)'},'保存しておく時間'),ttl),
       h('div',{class:'st'},'保存中は1時間ごとに保存料がかかります（Flash系：100万トークンあたり1時間 約150円、1冊なら1時間 約15〜30円）。質問するたびに保存時間は延長され、時間がたつと自動で消えます。アプリを閉じても、時間内なら次回も使えます。')),
     h('div',{class:'hint'},'APIキーはこのPCの中にだけ保存され、Google以外には送られません。'));
   const ok=await modal({title:'AI（Gemini）の設定',body:box,wide:true,buttons:[{label:'キャンセル',value:null},{label:'保存',primary:true,value:true}]});
   if(!ok)return;
-  a.key=key.value.trim();a.extra=extra.value.trim();a.models=models;a.cache=cacheOn.checked;a.ttl=+ttl.value;
+  a.key=key.value.trim();a.extra=extra.value.trim();a.models=models;a.cache=cacheOn.checked;a.ttl=+ttl.value;a.tone=toneSel.value;a.toneCustom=toneTa.value.trim();
   Store.save();fillModelSelect();if(!$('#ai').hidden){if(!Chat.msgs.length)renderChatEmpty();updatePreview()}
   toast('保存しました');
 };

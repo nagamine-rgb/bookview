@@ -78,6 +78,9 @@ body.dragover #drop,body.dragover #stage{border-color:var(--accent);background:#
 
 /* reader */
 #reader{flex:1;display:flex;min-width:0;position:relative}
+#pnLayer{position:absolute;inset:0;pointer-events:none;z-index:6}
+.pnum{position:absolute;font:700 22px/1 system-ui,sans-serif;font-variant-numeric:tabular-nums;color:#fff;background:rgba(20,20,22,.72);padding:7px 14px;border-radius:10px;box-shadow:0 2px 10px #0006;white-space:nowrap}
+.pnum.br{transform:translate(-100%,-100%)}.pnum.bl{transform:translate(0,-100%)}.pnum.bc{transform:translate(-50%,-100%)}
 #panel{width:300px;flex:none;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 #panel .tabs{display:flex;gap:2px;padding:6px;border-bottom:1px solid var(--line)}
 #panel .tabs button{flex:1;justify-content:center;font-size:13px}
@@ -182,6 +185,8 @@ body.hasShelf #drop h1{font-size:15px;margin:0}body.hasShelf #drop p,body.hasShe
 .msg pre{background:#111114;border-radius:7px;padding:8px;overflow:auto;white-space:pre}
 .aiprev{font-size:11.5px;color:#cdbb98;background:#1a1712;border-top:1px solid var(--line);padding:6px 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.5}
 .aiprev .warn{color:#f0a49a}
+.aidiv{font-size:11px;color:var(--muted);text-align:center;border-bottom:1px dashed var(--line);padding-bottom:6px}
+.aihead button{font-size:12px}
 .aiprev .cached{color:#8fd08a;font-weight:600}
 .airange{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px 0;font-size:12px;color:var(--muted)}
 .airange input{width:64px;padding:4px 6px;font-size:12px}
@@ -435,7 +440,8 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         <div class="aihead">
           <select id="aiModel" class="sel" title="使うAIモデル"></select>
           <button data-act="aiSettings" title="AIの接続設定">⚙</button>
-          <button data-act="aiClear" title="会話をリセット">↺</button>
+          <button data-act="aiMemo" id="b-memo" title="この本のメモ（AIにいつも伝えること）">メモ</button>
+          <button data-act="aiClear" title="この本のAIとの会話を消去">クリア</button>
           <button data-act="ai" title="閉じる">✕</button>
         </div>
         <div class="aiscope"><span>送る内容</span><button data-scope="page">このページ</button><button data-scope="range">範囲</button><button data-scope="none">なし</button></div>
@@ -1335,8 +1341,8 @@ function onKey(e){
     case'ArrowDown':if(r.canScroll(1))ok=false;else next();break;
     case'ArrowUp':if(r.canScroll(-1))ok=false;else prev();break;
     case' ':if(r.canScroll(e.shiftKey?-1:1))ok=false;else(e.shiftKey?prev:next)();break;
-    case'PageDown':case'j':case'n':next();break;
-    case'PageUp':case'k':case'p':prev();break;
+    case'PageDown':case'j':next();break;
+    case'PageUp':case'k':prev();break;
     case'Home':go('first');break;
     case'End':go('last');break;
     case'b':case'B':ACTIONS.bm();break;
@@ -1671,6 +1677,7 @@ window.addEventListener('unhandledrejection',e=>{console.error(e.reason)});
 <script src="aozora.js"></script>
 <script src="ext.js"></script>
 <script src="ai.js"></script>
+<script src="pnum.js"></script>
 <script src="views.js"></script>
 </body>
 </html>
