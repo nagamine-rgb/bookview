@@ -6,7 +6,7 @@ use std::io::{Read, Seek, SeekFrom};
 use std::sync::Mutex;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use walkdir::WalkDir;
@@ -274,21 +274,162 @@ fn data_file(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(d.join("bookview-data.json"))
 }
 
-#[tauri::command]
-fn store_load(app: AppHandle) -> Result<Option<String>, String> {
-    let f = data_file(&app)?;
-    if !f.exists() {
-        return Ok(None);
+/* ---------- shared data store: one copy for all windows, changes broadcast to every window ---------- */
+struct StoreState {
+    data: Mutex<Option<serde_json::Value>>,
+    books_open: Mutex<HashMap<String, Vec<String>>>,
+}
+
+fn empty_store() -> serde_json::Value {
+    serde_json::json!({"books": {}, "prefs": {}, "folders": []})
+}
+
+fn ensure_loaded(app: &AppHandle, st: &StoreState) -> Result<(), String> {
+    let mut g = st.data.lock().map_err(|e| e.to_string())?;
+    if g.is_none() {
+        let f = data_file(app)?;
+        let v = fs::read_to_string(&f)
+            .ok()
+            .and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok())
+            .filter(|v| v.is_object())
+            .unwrap_or_else(empty_store);
+        *g = Some(v);
     }
-    fs::read_to_string(&f).map(Some).map_err(|e| e.to_string())
+    Ok(())
+}
+
+fn write_store(app: &AppHandle, v: &serde_json::Value) -> Result<(), String> {
+    let f = data_file(app)?;
+    let tmp = f.with_extension("json.tmp");
+    fs::write(&tmp, serde_json::to_string(v).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &f).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
-async fn store_save(app: AppHandle, json: String) -> Result<(), String> {
-    let f = data_file(&app)?;
-    let tmp = f.with_extension("json.tmp");
-    fs::write(&tmp, json).map_err(|e| e.to_string())?;
-    fs::rename(&tmp, &f).map_err(|e| e.to_string())
+fn store_load(app: AppHandle, st: tauri::State<'_, StoreState>) -> Result<Option<String>, String> {
+    ensure_loaded(&app, &st)?;
+    let g = st.data.lock().map_err(|e| e.to_string())?;
+    Ok(g.as_ref().map(|v| v.to_string()))
+}
+
+#[derive(serde::Deserialize, Serialize, Clone)]
+struct StoreOp {
+    op: String,
+    path: Vec<String>,
+    #[serde(default)]
+    value: serde_json::Value,
+}
+
+#[tauri::command]
+async fn store_patch(app: AppHandle, window: tauri::Window, st: tauri::State<'_, StoreState>, ops: Vec<StoreOp>) -> Result<(), String> {
+    ensure_loaded(&app, &st)?;
+    let snapshot = {
+        let mut g = st.data.lock().map_err(|e| e.to_string())?;
+        let root = g.get_or_insert_with(empty_store);
+        for op in &ops {
+            if op.path.is_empty() {
+                continue;
+            }
+            if op.path.len() == 1 {
+                if op.op == "set" {
+                    root[&op.path[0]] = op.value.clone();
+                }
+                continue;
+            }
+            let top = &op.path[0];
+            if !root[top].is_object() {
+                root[top] = serde_json::json!({});
+            }
+            let obj = root[top].as_object_mut().unwrap();
+            if op.op == "del" {
+                obj.remove(&op.path[1]);
+            } else {
+                obj.insert(op.path[1].clone(), op.value.clone());
+            }
+        }
+        root.clone()
+    };
+    let app2 = app.clone();
+    tauri::async_runtime::spawn_blocking(move || write_store(&app2, &snapshot))
+        .await
+        .map_err(|e| e.to_string())??;
+    let _ = app.emit("store-changed", serde_json::json!({"from": window.label(), "ops": ops}));
+    Ok(())
+}
+
+/* ---------- windows and which books each window has open ---------- */
+#[tauri::command]
+fn set_open_books(window: tauri::Window, st: tauri::State<'_, StoreState>, keys: Vec<String>) -> Result<(), String> {
+    st.books_open.lock().map_err(|e| e.to_string())?.insert(window.label().to_string(), keys);
+    Ok(())
+}
+
+#[tauri::command]
+fn find_book(window: tauri::Window, st: tauri::State<'_, StoreState>, key: String) -> Result<Option<String>, String> {
+    let g = st.books_open.lock().map_err(|e| e.to_string())?;
+    Ok(g.iter()
+        .find(|(label, keys)| label.as_str() != window.label() && keys.iter().any(|k| k == &key))
+        .map(|(label, _)| label.clone()))
+}
+
+#[derive(Serialize)]
+struct WinInfo {
+    label: String,
+    title: String,
+}
+
+#[tauri::command]
+fn list_windows(app: AppHandle, window: tauri::Window) -> Vec<WinInfo> {
+    app.webview_windows()
+        .into_iter()
+        .filter(|(l, _)| l.as_str() != window.label())
+        .map(|(label, w)| WinInfo { title: w.title().unwrap_or_default(), label })
+        .collect()
+}
+
+#[tauri::command]
+fn focus_window(app: AppHandle, label: String) -> Result<(), String> {
+    if let Some(w) = app.get_webview_window(&label) {
+        let _ = w.unminimize();
+        w.set_focus().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn send_to_window(app: AppHandle, label: String, event: String, payload: serde_json::Value) -> Result<(), String> {
+    app.emit_to(label.as_str(), event.as_str(), payload).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn my_label(window: tauri::Window) -> String {
+    window.label().to_string()
+}
+
+#[tauri::command]
+fn close_self(window: tauri::Window) -> Result<(), String> {
+    window.close().map_err(|e| e.to_string())
+}
+
+static WIN_SEQ: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+#[tauri::command]
+async fn open_window(app: AppHandle, open: serde_json::Value, x: Option<f64>, y: Option<f64>) -> Result<String, String> {
+    let n = WIN_SEQ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let label = format!("w{n}");
+    let q: String = open.to_string().bytes().map(|b| {
+        if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }
+    }).collect();
+    let mut b = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App(format!("index.html?open={q}").into()))
+        .title("BookView")
+        .inner_size(1180.0, 820.0)
+        .min_inner_size(640.0, 480.0)
+        .disable_drag_drop_handler();
+    if let (Some(x), Some(y)) = (x, y) {
+        b = b.position((x - 120.0).max(0.0), (y - 20.0).max(0.0));
+    }
+    b.build().map_err(|e| e.to_string())?;
+    Ok(label)
 }
 
 fn thumb_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
@@ -475,9 +616,20 @@ pub fn run() {
                 let _ = w.set_focus();
             }
             if !files.is_empty() {
-                let _ = app.emit("open-files", files);
+                let target = if app.get_webview_window("main").is_some() { "main".to_string() } else { app.webview_windows().keys().next().cloned().unwrap_or_default() };
+                let _ = app.emit_to(target.as_str(), "open-files", files);
             }
         }))
+        .manage(StoreState { data: Mutex::new(None), books_open: Mutex::new(HashMap::new()) })
+        .on_window_event(|w, ev| {
+            if let tauri::WindowEvent::Destroyed = ev {
+                let st = w.state::<StoreState>();
+                if let Ok(mut g) = st.books_open.lock() {
+                    g.remove(w.label());
+                }
+                let _ = w.app_handle().emit("windows-changed", ());
+            }
+        })
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
@@ -489,7 +641,15 @@ pub fn run() {
             read_range,
             stat_path,
             store_load,
-            store_save,
+            store_patch,
+            set_open_books,
+            find_book,
+            list_windows,
+            focus_window,
+            send_to_window,
+            open_window,
+            my_label,
+            close_self,
             thumb_get,
             thumb_put,
             thumb_del,

@@ -628,7 +628,8 @@ ACTIONS.aiMemo=async()=>{
     if(c&&!c.meta.thumb&&!c.meta.hasThumb)makeBookThumb(c).catch(()=>{});
     return r;
   };
-  const origClose=closeReader;closeReader=function(){if(Chat.ctrl)Chat.ctrl.abort();origClose();Chat.key=null};
+  const origClose=closeReader;closeReader=function(t){if(Chat.ctrl&&(!t||t===App.cur))Chat.ctrl.abort();origClose(t);if(!App.cur)Chat.key=null};
+  window.onTabActivated=()=>{if(Chat.ctrl)Chat.ctrl.abort();if(App.cur&&Chat.key!==App.cur.key){chatReset();if(!$('#ai').hidden){fillModelSelect();setScope(aiScope())}}};
   const origNav=afterNav;
   afterNav=function(){origNav();if(!$('#ai').hidden){if(!$('#aiRange').contains(document.activeElement))renderRangeUI();updatePreview()}};
 }

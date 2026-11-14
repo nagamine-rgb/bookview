@@ -56,7 +56,7 @@ body.immersive #bar:hover,body.immersive #foot:hover,body.immersive #bar:focus-w
 #drop .btns{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
 #drop .btns button{padding:9px 16px;border-color:var(--line)}
 #drop .fmt{margin-top:16px;font-size:12px;color:var(--muted)}
-body.dragover #drop,body.dragover #stage{border-color:var(--accent);background:#1f1b14}
+body.dragover #drop,body.dragover .stagebox{border-color:var(--accent);background:#1f1b14}
 .sec{margin-top:30px}
 .sec h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
 .sec h2 .cnt{color:var(--muted);font-weight:400;font-size:13px}
@@ -127,12 +127,13 @@ select.sel{font:inherit;color:var(--text);background:#131316;border:1px solid va
 .form label input+input,.form label select+input{margin-top:6px}
 .hint{font-size:12px;color:var(--muted);padding:6px 4px;line-height:1.6}
 
-#stage{flex:1;min-width:0;position:relative;overflow:auto;background:#0d0d0f;outline:none;border:2px solid transparent}
-#stage.pages{display:flex;user-select:none;-webkit-user-select:none}
-#stage.pages .spread{margin:auto;display:flex;align-items:center}
-#stage .pg{display:block;flex:none;background:#fff}
-#stage.dragging{cursor:grabbing}
-#stage.reflow{overflow:hidden}
+#stages{flex:1;min-width:0;position:relative;display:flex}
+.stagebox{flex:1;min-width:0;position:relative;overflow:auto;background:#0d0d0f;outline:none;border:2px solid transparent}
+.stagebox.pages{display:flex;user-select:none;-webkit-user-select:none}
+.stagebox.pages .spread{margin:auto;display:flex;align-items:center}
+.stagebox .pg{display:block;flex:none;background:#fff}
+.stagebox.dragging{cursor:grabbing}
+.stagebox.reflow{overflow:hidden}
 .rbox{position:absolute;inset:0}
 .rframe{position:absolute;border:0;background:transparent}
 .errpg{display:flex;align-items:center;justify-content:center;background:#222!important;color:#bbb;font-size:13px;padding:20px;text-align:center}
@@ -220,6 +221,23 @@ input[type=password]{font:inherit;color:var(--text);background:#131316;border:1p
 .readtab .rt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
 .readtab .rx{padding:4px 7px;color:var(--muted);font-size:12px}
 .spacer{flex:1}
+#title{visibility:hidden;min-width:8px}
+.btabs{display:flex;gap:2px;margin-left:6px;min-width:0;overflow:hidden}
+.btab{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:3px 4px 3px 9px;max-width:190px;min-width:70px;cursor:pointer;user-select:none;color:#d6d2c9;font-size:13px}
+.btab:hover{background:var(--hover)}
+.btab.cur{border-color:#5a4726}
+.btab.on{background:#2f2a20;color:var(--accent)}
+.btab.over{border-color:var(--accent);border-style:dashed}
+.btab.dragging{opacity:.4}
+.btab .bi{display:flex;flex:none}.btab .bi svg{width:15px;height:15px}
+.btab .bn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.btab .bx{padding:0 5px;font-size:11px;color:var(--muted);border:0}
+.btab .bx:hover{color:var(--text);background:#3a3a42}
+#bar.tabdrop{box-shadow:inset 0 0 0 2px var(--accent)}
+.ctxmenu{position:fixed;z-index:200;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:5px;box-shadow:0 10px 30px #000a;display:flex;flex-direction:column;min-width:220px}
+.ctxmenu button{justify-content:flex-start;text-align:left;font-size:13px;padding:7px 10px;border:0}
+.ctxmenu button:disabled{opacity:.4;cursor:default}
+.ctxmenu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
 .pgtop{font-variant-numeric:tabular-nums;font-weight:700;color:var(--accent);border-color:#5a4726!important;background:#221d14;padding:5px 12px;flex:none}
 body[data-view=reader] .not-reader{display:none!important}
 .view{flex:1;min-width:0;min-height:0}
@@ -329,7 +347,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         <button data-act="goHome" data-v="home" title="ホーム">${home}<span class="hide-sm">ホーム</span></button>
         <button data-act="goShelf" data-v="shelf" title="本棚">${shelf}<span class="hide-sm">本棚</span></button>
         <button data-act="goBms" data-v="bms" title="しおり">${bmk}<span class="hide-sm">しおり</span></button>
-        <span class="readtab" id="readTab" hidden><button data-act="goReader" data-v="reader" title="読んでいる本に戻る">${book}<span class="rt" id="readTabName"></span></button><button data-act="closeBook" class="rx" title="本を閉じる">✕</button></span>
+        <span class="btabs" id="tabs"></span>
       </nav>
       <span class="sep"></span>
       <button data-act="open" title="ファイルを開く（PDF・EPUB・ZIP・テキスト・画像）">${file}<span class="hide-sm">開く</span></button>
@@ -434,7 +452,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         </div>
         <div id="pbody"></div>
       </aside>
-      <div id="stage" tabindex="-1"></div>
+      <div id="stages"></div>
       <div id="aiResize" hidden></div>
       <aside id="ai" hidden>
         <div class="aihead">
@@ -674,7 +692,7 @@ class PdfSource{
 class PageReader{
   constructor(src,stage,opts){
     this.kind='pages';this.src=src;this.n=src.count;this.stage=stage;this.opts=opts;this.pos=0;this.tok=0;this.toc=src.tocItems||null;
-    stage.className='pages';this.box=h('div',{class:'spread'});stage.replaceChildren(this.box);
+    stage.className='stagebox pages';this.box=h('div',{class:'spread'});stage.replaceChildren(this.box);
     this.build();
   }
   isWide(i){const s=this.src.sizes[i];return!!s&&s.w>s.h*1.08}
@@ -842,7 +860,7 @@ class ReflowReader{
   constructor(ep,stage,opts){
     this.kind='reflow';this.ep=ep;this.stage=stage;this.opts=opts;this.ci=0;this.page=0;this.pages=1;this.tok=0;
     this.urls=new Map();this.cssCache=new Map();
-    stage.className='reflow';this.box=h('div',{class:'rbox'});stage.replaceChildren(this.box);
+    stage.className='stagebox reflow';this.box=h('div',{class:'rbox'});stage.replaceChildren(this.box);
     this.chap=ep.spine.map(s=>({path:s.item.path,w:Math.max(200,s.item.size||1000)}));
     this.cum=[];let a=0;for(const c of this.chap){this.cum.push(a);a+=c.w}this.total=a;
     this.pathIdx=new Map(this.chap.map((c,i)=>[c.path,i]));
@@ -1190,10 +1208,45 @@ function showView(v){
   if(v==='home')renderHome();
   else if(v==='shelf'&&window.renderShelf)renderShelf();
   else if(v==='bms'&&window.renderBmView)renderBmView();
-  else if(v==='reader'&&App.cur){setTimeout(()=>{App.cur&&App.cur.reader.relayout();$('#stage').focus({preventScroll:true})},0)}
+  else if(v==='reader'&&App.cur){setTimeout(()=>{if(!App.cur)return;App.cur.reader.relayout();App.cur.stage.focus({preventScroll:true})},0)}
+}
+App.tabs=[];
+const MAX_TABS=5;
+function newStage(){const st=h('div',{class:'stagebox',tabindex:'-1'});st.hidden=true;$('#stages').append(st);wireStage(st);return st}
+function deactivateCur(){
+  const c=App.cur;if(!c)return;
+  try{c.meta.pos=c.reader.getPos();c.meta.progress=c.reader.progress()}catch(e){}
+  c.stage.removeAttribute('id');c.stage.hidden=true;App.cur=null;
+}
+function activateTab(t,noView){
+  if(App.cur!==t){
+    deactivateCur();
+    t.stage.id='stage';t.stage.hidden=false;App.cur=t;
+    document.body.dataset.kind=t.reader.kind;
+    $('#title').textContent=t.name;$('#title').title=t.name;
+    refreshToolbar();
+    if(panelTab&&!$('#panel').hidden)renderPanel();
+    window.onTabActivated&&onTabActivated(t);
+  }
+  window.renderTabs&&renderTabs();
+  if(!noView)showView('reader');
+  afterNav();
+}
+async function askCloseTab(){
+  const list=h('div',{class:'choose'},App.tabs.map(t=>h('button',{onclick:()=>closeModal(t)},t.name)));
+  return modal({title:`開ける本は${MAX_TABS}冊までです`,body:h('div',{},h('div',{class:'mbody',style:'margin-bottom:8px'},'閉じる本を選んでください。読んだ位置は保存されます。'),list),buttons:[{label:'キャンセル',value:null}]});
 }
 async function startReader(o){
-  closeReader();
+  const ex=App.tabs.find(t=>t.key===o.key);
+  if(ex){
+    activateTab(ex);
+    const pend=App.pendingBm&&App.pendingBm.key===o.key?App.pendingBm.pos:null;App.pendingBm=null;
+    if(pend!=null){if(typeof pend==='number')ex.reader.goto(pend);else ex.reader.load(clamp(pend.c,0,ex.reader.chap.length-1),{f:pend.f})}
+    toast('この本はすでに開いています');
+    return;
+  }
+  if(window.claimBookElsewhere&&await claimBookElsewhere(o.key))return;
+  if(App.tabs.length>=MAX_TABS){const t=await askCloseTab();if(!t)return;closeReader(t)}
   const books=Store.data.books;
   let meta=books[o.key];
   const isNew=!meta;
@@ -1203,32 +1256,40 @@ async function startReader(o){
   const P=Store.data.prefs;
   const opts=Object.assign({dir:'ltr',spread:false,cover:true,fit:'page'},o.defaults,meta.opts,{fontScale:P.fontScale||1,theme:P.theme||'light',zoom:1});
   $('#reader').hidden=false;
-  const stage=$('#stage');
+  deactivateCur();
+  const stage=newStage();stage.id='stage';stage.hidden=false;
   const reader=o.create(stage,opts);
-  App.cur={key:o.key,meta,reader,opts,name:o.name};
+  const tab={key:o.key,meta,reader,opts,name:o.name,stage};
+  App.tabs.push(tab);App.cur=tab;
   showView('reader');
   document.body.dataset.kind=reader.kind;
-  $('#readTab').hidden=false;$('#readTabName').textContent=o.name;$('#readTab').title=o.name;
+  window.renderTabs&&renderTabs();
   $('#title').textContent=o.name;$('#title').title=o.name;
-  reader.onNav=afterNav;
+  reader.onNav=()=>{if(App.cur===tab)afterNav()};
   refreshToolbar();
   const pend=App.pendingBm&&App.pendingBm.key===o.key?App.pendingBm.pos:null;App.pendingBm=null;
   await reader.init(pend!=null?pend:meta.pos);
-  if(App.cur?.reader!==reader)return;
-  if(o.dirAuto&&meta.opts.dir===undefined&&reader.vertical){opts.dir='rtl';refreshToolbar()}
+  if(!App.tabs.includes(tab))return;
+  if(o.dirAuto&&meta.opts.dir===undefined&&reader.vertical){opts.dir='rtl';if(App.cur===tab)refreshToolbar()}
+  if(App.cur!==tab)return;
   if(panelTab)renderPanel();
   afterNav();
   stage.focus({preventScroll:true});
   if(pend!=null)toast('しおりの位置から開きました');else if(!isNew&&meta.pos!=null)toast('前回の続きから開きました');
 }
-function closeReader(){
-  const c=App.cur;if(!c)return;
-  try{c.meta.pos=c.reader.getPos();c.meta.progress=c.reader.progress()}catch(e){}
+function closeReader(t){
+  t=t||App.cur;if(!t)return;
+  try{t.meta.pos=t.reader.getPos();t.meta.progress=t.reader.progress()}catch(e){}
   Store.save();
-  c.reader.destroy();App.cur=null;
-  $('#readTab').hidden=true;delete document.body.dataset.kind;
-  $('#stage').replaceChildren();$('#stage').className='';
+  const idx=App.tabs.indexOf(t);
+  if(App.cur===t)App.cur=null;
+  t.reader.destroy();t.stage.remove();
+  App.tabs.splice(idx,1);
+  if(!App.cur&&App.tabs.length)activateTab(App.tabs[Math.min(idx,App.tabs.length-1)],true);
+  if(!App.cur)delete document.body.dataset.kind;
+  window.renderTabs&&renderTabs();
 }
+function closeAllTabs(){while(App.tabs.length)closeReader(App.tabs[App.tabs.length-1])}
 function afterNav(){
   const c=App.cur;if(!c)return;const r=c.reader;
   $('#pos').textContent=r.posLabel();
@@ -1279,7 +1340,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 const ACTIONS={
   home(){showView('home')},
   goHome(){showView('home')},goShelf(){showView('shelf')},goBms(){showView('bms')},goReader(){showView('reader')},
-  closeBook(){closeReader();showView('home')},
+  closeBook(){closeReader();showView(App.cur?'reader':'home')},
   open(){$('#fileIn').click()},
   folder(){$('#dirIn').click()},
   dir(){const o=App.cur.opts;setOpt('dir',o.dir==='rtl'?'ltr':'rtl');toast(o.dir==='rtl'?'右綴じ（右→左）にしました':'左綴じ（左→右）にしました')},
@@ -1375,11 +1436,12 @@ function onWheel(e){
   wheelAcc+=e.deltaY;
   if(Math.abs(wheelAcc)>=40){(wheelAcc>0?next:prev)();wheelAcc=0;wheelLock=now+260}
 }
-$('#stage').addEventListener('wheel',onWheel,{passive:false});
 
 /* pointer: tap zones, drag to pan, swipe */
-{
-  const st=$('#stage');let pd=null;
+const stageHooks=[];
+function wireStage(st){
+  st.addEventListener('wheel',onWheel,{passive:false});
+  let pd=null;
   st.addEventListener('pointerdown',e=>{if(e.button!==0||!App.cur)return;pd={x:e.clientX,y:e.clientY,sl:st.scrollLeft,stp:st.scrollTop,moved:false,t:e.pointerType}});
   st.addEventListener('pointermove',e=>{
     if(!pd)return;const dx=e.clientX-pd.x,dy=e.clientY-pd.y;
@@ -1398,7 +1460,8 @@ $('#stage').addEventListener('wheel',onWheel,{passive:false});
     if(p.t!=='mouse'&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5&&!(st.scrollWidth>st.clientWidth+2))dx<0?goRight():goLeft();
   });
   let rt=0;
-  new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{const c=App.cur;if(c&&st.clientWidth>0)c.reader.relayout()},140)}).observe(st);
+  new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{const c=App.cur;if(c&&c.stage===st&&st.clientWidth>0)c.reader.relayout()},140)}).observe(st);
+  for(const f of stageHooks)f(st);
 }
 
 /* drag & drop */
@@ -1678,6 +1741,7 @@ window.addEventListener('unhandledrejection',e=>{console.error(e.reason)});
 <script src="ext.js"></script>
 <script src="ai.js"></script>
 <script src="pnum.js"></script>
+<script src="tabs.js"></script>
 <script src="views.js"></script>
 </body>
 </html>

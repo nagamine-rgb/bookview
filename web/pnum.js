@@ -6,7 +6,7 @@ function pnUpdate(){
   const layer=PN.layer;if(!layer)return;
   const c=App.cur;
   if(!pnOn()||!c||document.body.dataset.view!=='reader'){layer.replaceChildren();return}
-  const st=$('#stage'),rd=$('#reader');const sr=st.getBoundingClientRect(),rr=rd.getBoundingClientRect();
+  const st=c.stage,rd=$('#reader');if(!st){layer.replaceChildren();return}const sr=st.getBoundingClientRect(),rr=rd.getBoundingClientRect();
   const out=[];
   const put=(text,x,y,align)=>out.push(h('div',{class:'pnum '+align,style:`left:${x-rr.left}px;top:${y-rr.top}px`},text));
   if(c.reader.kind==='pages'){
@@ -32,8 +32,8 @@ function pnUpdate(){
   const sync=()=>btn.classList.toggle('on',pnOn());sync();
   ACTIONS.pageNums=()=>{Store.data.prefs.pageNums=!pnOn();Store.saveSoon();sync();pnUpdate();toast(pnOn()?'ページ番号を表示します':'ページ番号を隠しました',1200)};
   const origNav=afterNav;afterNav=function(){origNav();requestAnimationFrame(pnUpdate)};
-  $('#stage').addEventListener('scroll',()=>requestAnimationFrame(pnUpdate),{passive:true});
-  new ResizeObserver(()=>requestAnimationFrame(pnUpdate)).observe($('#stage'));
+  const ro=new ResizeObserver(()=>requestAnimationFrame(pnUpdate));
+  stageHooks.push(st=>{st.addEventListener('scroll',()=>requestAnimationFrame(pnUpdate),{passive:true});ro.observe(st)});
   document.addEventListener('keydown',e=>{
     if(e.key!=='n'&&e.key!=='N')return;
     if(document.body.dataset.view!=='reader'||!$('#modal').hidden||e.ctrlKey||e.metaKey||e.altKey||e.isComposing)return;

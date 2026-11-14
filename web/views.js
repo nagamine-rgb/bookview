@@ -251,7 +251,7 @@ async function dropGeminiCache(m){
   if(fl&&fl.exp>Date.now())for(const f of fl.parts)await Gemini.deleteFile(key,f.name);
 }
 function forgetOpenBook(){
-  if(App.cur){closeReader()}
+  closeAllTabs();
   if(typeof chatReset==='function'){Chat.msgs=[];Chat.key=null;Chat.bookSent=false}
   bookThumbs.clear();thumbCache.clear();
 }
@@ -297,7 +297,7 @@ ACTIONS.resetAll=async()=>{
     Store.data={books:{},prefs:{},folders:[]};
     Shelf.entries=[];Shelf.web=false;
     try{localStorage.removeItem('bookview-data')}catch(e){}
-    if(isNative)await invoke('store_save',{json:JSON.stringify(Store.data)}).catch(()=>{});else Store.save();
+    await Store.save();
   }finally{busy(false)}
   location.reload();
 };
@@ -306,6 +306,7 @@ ACTIONS.resetAll=async()=>{
 (async()=>{
   if(isNative){
     try{const s=await invoke('store_load');if(s){const d=JSON.parse(s);Store.data={books:d.books||{},prefs:d.prefs||{},folders:d.folders||[]}}}catch(e){console.warn(e)}
+    syncInit();
     document.body.classList.add('native');
     for(const[k,m]of Object.entries(Store.data.books))if(m.thumb&&m.thumb.startsWith('data:')){const b64=m.thumb.split(',')[1];delete m.thumb;m.hasThumb=true;invoke('thumb_put',{key:'bk'+fnv(k),b64}).catch(()=>{})}
     Store.saveSoon();
@@ -314,7 +315,8 @@ ACTIONS.resetAll=async()=>{
   showView('home');
   if(isNative){
     scanShelf();
-    try{const files=await invoke('initial_files');if(files&&files.length)openPath(files[0])}catch(e){}
+    await tabsBoot();
+    if(MyLabel==='main')try{const files=await invoke('initial_files');if(files&&files.length)openPath(files[0])}catch(e){}
     try{TAURI.event.listen('open-files',ev=>{const f=ev.payload;if(f&&f.length)openPath(f[0])})}catch(e){}
   }
 })();
