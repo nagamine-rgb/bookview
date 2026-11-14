@@ -217,6 +217,39 @@ ACTIONS.tts=()=>{
   ttsStart();
 };
 
+
+/* draggable floating bars (position kept per bar, relative to the reading area) */
+function makeFloatDraggable(el,key){
+  const reader=$('#reader');
+  const place=(x,y)=>Object.assign(el.style,{left:x+'px',top:y+'px',bottom:'auto',right:'auto',transform:'none'});
+  const apply=()=>{
+    const p=(Store.data.prefs.floatPos||{})[key];if(!p||el.hidden)return;
+    const rr=reader.getBoundingClientRect();
+    place(clamp(p.x*rr.width,0,Math.max(0,rr.width-el.offsetWidth)),clamp(p.y*rr.height,0,Math.max(0,rr.height-el.offsetHeight)));
+  };
+  el.addEventListener('pointerdown',e=>{
+    if(e.button!==0||e.target.closest('button,select,input,label,textarea,a'))return;
+    e.preventDefault();
+    const rr=reader.getBoundingClientRect(),er=el.getBoundingClientRect();const dx=e.clientX-er.left,dy=e.clientY-er.top;
+    el.setPointerCapture(e.pointerId);el.classList.add('dragging');
+    const mv=ev=>place(clamp(ev.clientX-rr.left-dx,0,Math.max(0,rr.width-er.width)),clamp(ev.clientY-rr.top-dy,0,Math.max(0,rr.height-er.height)));
+    const up=()=>{
+      el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);el.classList.remove('dragging');
+      const P=Store.data.prefs;P.floatPos=Object.assign({},P.floatPos||{},{[key]:{x:(parseFloat(el.style.left)||0)/rr.width,y:(parseFloat(el.style.top)||0)/rr.height}});Store.saveSoon();
+    };
+    el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  });
+  el.addEventListener('dblclick',e=>{
+    if(e.target.closest('button,select,input,label,textarea'))return;
+    const P=Store.data.prefs;if(P.floatPos){const o=Object.assign({},P.floatPos);delete o[key];P.floatPos=o;Store.saveSoon()}
+    Object.assign(el.style,{left:'',top:'',bottom:'',right:'',transform:''});
+  });
+  new ResizeObserver(()=>requestAnimationFrame(apply)).observe(reader);
+  new MutationObserver(()=>requestAnimationFrame(apply)).observe(el,{attributes:true,attributeFilter:['hidden']});
+  el.title=el.title||'ドラッグで移動（ダブルクリックで元の位置）';
+  return apply;
+}
+
 /* ---- UI ---- */
 const TTS_IC={
   spk:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
@@ -241,6 +274,8 @@ const TTS_IC={
 #ttsBar input[type=text]{flex:1;min-width:120px;padding:3px 7px;font-size:12px}
 #ttsBar label{display:flex;align-items:center;gap:4px;color:var(--muted);white-space:nowrap}
 body.immersive #ttsBar{opacity:.35}body.immersive #ttsBar:hover{opacity:1}
+.floatbar{cursor:move;user-select:none}.floatbar button,.floatbar select,.floatbar input,.floatbar label{cursor:auto}.floatbar input[type=text]{cursor:text}.floatbar.dragging{opacity:.85;box-shadow:0 10px 32px #000a}
+.floatbar .grip{flex:none;width:10px;height:22px;opacity:.45;background:radial-gradient(circle,#aaa 1.2px,transparent 1.4px) 0 0/5px 5px}
 `));
   const t=ttsCfg();
   const mSel=h('select',{class:'sel',id:'ttsModel',title:'読み上げに使うモデル'});
@@ -256,8 +291,8 @@ body.immersive #ttsBar{opacity:.35}body.immersive #ttsBar:hover{opacity:1}
   style.addEventListener('change',()=>{ttsCfg().style=style.value.trim();Store.saveSoon()});
   const cont=h('input',{type:'checkbox',id:'ttsCont'});cont.checked=!!t.cont;
   cont.addEventListener('change',()=>{ttsCfg().cont=cont.checked;Store.saveSoon()});
-  const bar=h('div',{id:'ttsBar',hidden:true},
-    h('div',{class:'r1'},
+  const bar=h('div',{id:'ttsBar',class:'floatbar',hidden:true,title:'ドラッグで移動（ダブルクリックで元の位置）'},
+    h('div',{class:'r1'},h('span',{class:'grip'}),
       h('button',{class:'ic',id:'ttsPlay',onclick:ttsToggle,html:TTS_IC.play}),
       h('button',{class:'ic',title:'最初からもう一度（作った音声を使うので無料）',onclick:ttsReplay,html:TTS_IC.again}),
       h('button',{class:'ic',title:'止める',onclick:()=>{ttsStop(true);ttsStatus('止めました')},html:TTS_IC.stop}),
@@ -266,7 +301,7 @@ body.immersive #ttsBar{opacity:.35}body.immersive #ttsBar:hover{opacity:1}
     h('div',{class:'r2'},mSel,vSel,rSel,h('label',{title:'ページを読み終えたら次のページへ進んで読み続けます'},cont,'続けて読む')),
     h('div',{class:'r2'},style));
   bar.addEventListener('keydown',e=>{if(e.target.tagName==='SELECT')e.stopPropagation()});
-  $('#reader').append(bar);
+  $('#reader').append(bar);makeFloatDraggable(bar,'tts');
   const btn=h('button',{'data-act':'tts',id:'b-tts',title:'読み上げ（R）：選んだ文字、なければ表示中のページをGeminiの声で読みます',html:TTS_IC.spk});
   btn.addEventListener('pointerdown',()=>{TTS.sel=ttsSelection()});
   ($('#b-pn')||$('#b-bm')).before(btn);
