@@ -447,6 +447,52 @@ fn thumb_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
     Ok(d.join(format!("{safe}.jpg")))
 }
 
+// ---- page notes (stickies / ink): kept in the app data folder, one JSON file per book ----
+fn note_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
+    let safe: String = key.chars().filter(|c| c.is_ascii_alphanumeric()).take(64).collect();
+    if safe.is_empty() {
+        return Err("bad key".into());
+    }
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("notes");
+    fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+    Ok(d.join(format!("{safe}.json")))
+}
+
+#[tauri::command]
+fn note_get(app: AppHandle, key: String) -> Result<Option<String>, String> {
+    let p = note_path(&app, &key)?;
+    match fs::read_to_string(&p) {
+        Ok(s) => Ok(Some(s)),
+        Err(_) => Ok(None),
+    }
+}
+
+#[tauri::command]
+fn note_put(app: AppHandle, key: String, json: String) -> Result<(), String> {
+    let p = note_path(&app, &key)?;
+    if json.is_empty() {
+        let _ = fs::remove_file(&p);
+        return Ok(());
+    }
+    let tmp = p.with_extension("tmp");
+    fs::write(&tmp, json).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, &p).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+fn notes_clear(app: AppHandle) -> Result<u32, String> {
+    let d = app.path().app_data_dir().map_err(|e| e.to_string())?.join("notes");
+    let mut n = 0;
+    if let Ok(rd) = fs::read_dir(&d) {
+        for e in rd.flatten() {
+            if fs::remove_file(e.path()).is_ok() {
+                n += 1;
+            }
+        }
+    }
+    Ok(n)
+}
+
 #[tauri::command]
 fn thumb_get(app: AppHandle, key: String) -> Result<Option<String>, String> {
     let p = thumb_path(&app, &key)?;
@@ -660,6 +706,9 @@ pub fn run() {
             thumb_del,
             gemini_upload,
             thumbs_clear,
+            note_get,
+            note_put,
+            notes_clear,
             pick_folder,
             pick_files,
             open_url,
