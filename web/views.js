@@ -28,7 +28,7 @@ function renderHome(){
   if(!books.length)cont.replaceChildren(h('div',{class:'empty'},'まだありません。本を開くとここに表示され、次は続きから読めます。'));
   else cont.replaceChildren(...books.slice(0,6).map(([key,m])=>{
     const pr=Math.round((m.progress||0)*100);
-    return h('div',{class:'book','data-path':e.path||'',title:m.name,onclick:()=>{App.pendingBm=null;if(App.cur&&App.cur.key===key)showView('reader');else reopenBook(key,m)}},
+    return h('div',{class:'book',title:m.name,onclick:()=>{App.pendingBm=null;if(App.cur&&App.cur.key===key)showView('reader');else reopenBook(key,m)}},
       h('div',{class:'cv'},setThumb(h('img',{alt:'',draggable:'false'}),key,m),h('span',{class:'kd'},m.type||''),h('div',{class:'pr'},h('i',{style:`width:${pr}%`}))),
       h('div',{class:'bt'},m.name||'(無題)'),h('div',{class:'meta2'},`${pr}%・${relTime(m.t)}`));
   }));
@@ -321,7 +321,7 @@ ACTIONS.resetAll=async()=>{
     Store.saveSoon();
   }
   if(Store.data.prefs.shelfSort)$('#shelfSort').value=Store.data.prefs.shelfSort;
-  showView('home');
+  try{showView('home')}catch(e){console.error(e);reportError(e)}
   if(isNative){
     scanShelf();
     await tabsBoot();

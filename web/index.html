@@ -1738,7 +1738,11 @@ const KEYS=[
 ];
 function keysEl(){return h('div',{class:'keys'},KEYS.flatMap(([k,d])=>[h('div',{},...k.split(' / ').flatMap((x,i)=>[i?' / ':null,h('kbd',{},x)])),h('span',{},d)]))}
 
-window.addEventListener('unhandledrejection',e=>{console.error(e.reason)});
+// show unexpected errors instead of failing silently (helps when reporting a problem)
+let lastErrT=0;
+function reportError(err){const m=String(err&&(err.message||err)||'');if(!m||/AbortError|ResizeObserver/.test(m))return;const now=Date.now();if(now-lastErrT<4000)return;lastErrT=now;try{toast('内部エラーが起きました: '+m.slice(0,160),6000)}catch(e){}}
+window.addEventListener('unhandledrejection',e=>{console.error(e.reason);reportError(e.reason)});
+window.addEventListener('error',e=>{reportError(e.error||e.message)});
 </script>
 <script src="aozora.js"></script>
 <script src="ext.js"></script>
