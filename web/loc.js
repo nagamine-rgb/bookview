@@ -32,15 +32,18 @@ async function openSibling(c,t){
 }
 
 /* ---- at the last / first page: first press shows the next book, second press opens it ---- */
-function nbHide(){clearTimeout(NB.timer);const b=$('#nbBar');if(b)b.hidden=true}
-function nbShow(msg,t,step){
+function nbHide(){clearTimeout(NB.timer);NB.shown=null;const b=$('#nbBar');if(b)b.hidden=true}
+function nbShow(msg,prev,next,step){
   const b=$('#nbBar');clearTimeout(NB.timer);
-  const name=t?(t.isDir?t.name:stripExt(t.name)):'';
-  b.replaceChildren(...[h('span',{class:'m'},msg),
-    t?h('button',{class:'primary',onclick:()=>{const c=App.cur;if(c)openSibling(c,t)}},step>0?`次の本『${name}』を開く →`:`← 前の本『${name}』を開く`):null,
-    t?h('span',{class:'hint2'},step>0?'もう一度「次へ」でも開きます':'もう一度「前へ」でも開きます'):null,
-    h('button',{class:'x',title:'閉じる',onclick:()=>{NB.armed=null;nbHide()}},'✕')].filter(Boolean));
-  b.hidden=false;NB.timer=setTimeout(()=>{NB.armed=null;nbHide()},9000);
+  const lab=t=>t.isDir?t.name:t.name;
+  const row=(t,dir)=>t?h('button',{class:'nbrow',onclick:()=>{const c=App.cur;if(c)openSibling(c,t)}},
+      h('span',{class:'nbk'},dir<0?'前の本':'次の本',h('kbd',{},dir<0?'[':']')),h('span',{class:'nbn'},lab(t)),(dir===step?h('span',{class:'nbh'},dir>0?'もう一度「次へ」でも開きます':'もう一度「前へ」でも開きます'):null))
+    :h('div',{class:'nbrow off'},h('span',{class:'nbk'},dir<0?'前の本':'次の本'),h('span',{class:'nbn'},dir<0?'（このフォルダの最初の本です）':'（このフォルダの最後の本です）'));
+  const kids=[h('div',{class:'nbt'},h('span',{class:'ic'},'✓'),msg,h('button',{class:'x',title:'閉じる（Esc）',onclick:()=>{NB.armed=null;nbHide()}},'✕'))];
+  if(prev||next)kids.push(row(prev,-1),row(next,1));
+  b.replaceChildren(...kids);
+  NB.shown={prev,next};
+  b.hidden=false;NB.timer=setTimeout(()=>{NB.armed=null;nbHide()},12000);
 }
 async function nbBoundary(step){
   const c=App.cur;if(!c)return;const now=Date.now();const a=NB.armed;
@@ -50,10 +53,10 @@ async function nbBoundary(step){
   }
   NB.armed={step,key:c.key,t:now,target:null};
   const msg=step>0?'最後のページです。':'最初のページです。';
-  const t=await siblingBook(c,step);
+  const[prev,next]=await Promise.all([siblingBook(c,-1),siblingBook(c,1)]);
   if(App.cur!==c||!NB.armed||NB.armed.key!==c.key)return;
-  NB.armed.target=t;
-  nbShow(t?msg:msg+(c.meta.path&&isNative?(step>0?'このフォルダにはこの後の本がありません。':'このフォルダにはこの前の本がありません。'):''),t,step);
+  NB.armed.target=step>0?next:prev;
+  nbShow(msg,prev,next,step);
 }
 {
   const atEnd=(r,step)=>r.kind==='pages'?(step>0?r.si>=r.spreads.length-1:r.si<=0)
@@ -67,10 +70,17 @@ async function nbBoundary(step){
   const origAct=window.onTabActivated;window.onTabActivated=function(){NB.armed=null;nbHide();origAct&&origAct.apply(this,arguments)};
   const sv=showView;showView=function(v){if(v!=='reader'){NB.armed=null;nbHide()}return sv.apply(this,arguments)};
   document.head.append(h('style',{},`
-#nbBar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:9;background:rgba(24,24,28,.97);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;box-shadow:0 6px 24px #0009;padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:13px;color:#e8e4dc;max-width:calc(100% - 28px);flex-wrap:wrap}
-#nbBar .hint2{font-size:11px;color:var(--muted)}
-#nbBar button{font-size:12.5px;padding:5px 12px}
-#nbBar .x{padding:2px 8px;border-color:var(--line)}
+#nbBar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:9;background:rgba(30,34,42,.97);border:1px solid #3d5a80;border-radius:12px;box-shadow:0 8px 28px #000a;padding:10px;display:flex;flex-direction:column;gap:7px;font-size:13px;color:#e8e4dc;width:min(560px,calc(100% - 28px))}
+#nbBar .nbt{display:flex;align-items:center;gap:8px;padding:0 2px 2px}
+#nbBar .nbt .ic{width:18px;height:18px;border-radius:50%;background:#4a90d9;color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center;flex:none}
+#nbBar .nbt .x{margin-left:auto;padding:1px 8px;font-size:12px;border-color:var(--line)}
+#nbBar .nbrow{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 12px;border-radius:8px;background:#ffffff0d;border:1px solid #ffffff14;cursor:pointer}
+#nbBar .nbrow:hover{background:#ffffff1a;border-color:#4a90d9}
+#nbBar .nbrow.off{cursor:default;opacity:.55}
+#nbBar .nbk{font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:6px}
+#nbBar .nbk kbd{font:11px/1 ui-monospace,monospace;border:1px solid #556;border-radius:4px;padding:2px 5px;color:#cfd6e0;font-weight:400}
+#nbBar .nbn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nbBar .nbh{width:100%;font-size:11px;color:var(--muted);margin-top:-4px}
 #locBar{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
 #locBar .lp{display:flex;align-items:center;gap:6px;min-width:0}
 #locBar .lp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d6d2c9}
@@ -81,6 +91,15 @@ async function nbBoundary(step){
 .book.flash .cv{outline:3px solid var(--accent);outline-offset:3px;transition:outline-color .3s}
 `));
   $('#reader').append(h('div',{id:'nbBar',hidden:true}));
+  const kf=e=>{
+    if(!NB.shown||document.body.dataset.view!=='reader'||!$('#modal').hidden||e.ctrlKey||e.metaKey||e.altKey)return;
+    const t=e.target;if(t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'))return;
+    const c=App.cur;if(!c)return;
+    if(e.key==='['&&NB.shown.prev){e.preventDefault();openSibling(c,NB.shown.prev)}
+    else if(e.key===']'&&NB.shown.next){e.preventDefault();openSibling(c,NB.shown.next)}
+    else if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();NB.armed=null;nbHide()}
+  };
+  document.addEventListener('keydown',kf,true);extraKeys.push(kf);
 }
 
 /* ---- side panel: where this book lives ---- */
