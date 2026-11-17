@@ -29,7 +29,7 @@ function anFlush(k){
   if(!AN.saveT.has(k))return;
   clearTimeout(AN.saveT.get(k));AN.saveT.delete(k);
   const d=AN.data.get(k);if(!d)return;
-  for(const[p,pg]of Object.entries(d.pages))if(!(pg.ink&&pg.ink.length)&&!(pg.notes&&pg.notes.length)&&!(pg.hl&&pg.hl.length))delete d.pages[p];
+  for(const[p,pg]of Object.entries(d.pages))if(!(pg.ink&&pg.ink.length)&&!(pg.notes&&pg.notes.length)&&!(pg.hl&&pg.hl.length)&&!(pg.hide&&pg.hide.length))delete d.pages[p];
   const json=Object.keys(d.pages).length?JSON.stringify(d):'';
   if(isNative)invoke('note_put',{key:anKey(k),json}).catch(e=>toast('メモを保存できませんでした: '+e,4000));
   else try{json?localStorage.setItem('bv-notes-'+anKey(k),json):localStorage.removeItem('bv-notes-'+anKey(k))}catch(e){toast('メモを保存できませんでした（ブラウザの保存容量がいっぱいです）',4000)}
@@ -153,7 +153,7 @@ function anRender(){
   const c=App.cur;if(!c||c.reader.kind!=='pages')return;
   const r=c.reader,box=r.box;if(!box)return;
   box.querySelectorAll(':scope > .anl').forEach(e=>e.remove());
-  if(anCfg().hide&&!AN.mode)return;
+  if(anCfg().hide&&!AN.mode&&!AN.study)return;
   const d=AN.data.get(c.key);
   if(!d){anLoad(c.key).then(()=>{if(App.cur===c)anRender()});return}
   const g=r.spreads[r.si];const els=[...box.children].filter(e=>e.classList.contains('pg'));
@@ -166,6 +166,7 @@ function anRender(){
     box.append(L);
     anDrawInk(L);
     const pg=pageOf(d,p);if(pg)for(const n of pg.notes)nb.append(anNoteEl(L,n));
+    if(typeof hidePageRender==='function')hidePageRender(L);
     anWire(L);
   });
 }
@@ -183,6 +184,7 @@ function anWire(L){
         pageOf(d,p,true).notes.push(n);const el=anNoteEl(L,n);L.querySelector('.annotes').append(el);el._edit(true,before)};
       L.addEventListener('pointerup',up);return;
     }
+    if(tool==='hide'){hideDrag(L,e,before,x0,y0);return}
     if(tool==='eraser'){
       let hit=eraseAt(L,x0,y0);if(hit)anDrawInk(L);
       const mv=ev=>{const evs=ev.getCoalescedEvents?ev.getCoalescedEvents():[ev];let h2=false;for(const q of evs){const[x,y]=pos(q);if(eraseAt(L,x,y))h2=true}if(h2){hit=true;anDrawInk(L)}};
@@ -206,7 +208,7 @@ function anWire(L){
 }
 
 /* ---- palette ---- */
-const AN_TOOLS=[['note','付箋','クリックした場所に付箋を貼ります（文字で書くメモ）'],['pen','ペン','ドラッグで手書き'],['hl','蛍光ペン','半透明の線で印を付けます'],['eraser','消しゴム','なぞった線を消します（付箋は付箋の × で消します）']];
+const AN_TOOLS=[['note','付箋','クリックした場所に付箋を貼ります（文字で書くメモ）'],['hide','隠す','ドラッグで囲んだ所を赤シートで隠します（暗記モードで1つずつめくれます）'],['pen','ペン','ドラッグで手書き'],['hl','蛍光ペン','半透明の線で印を付けます'],['eraser','消しゴム','なぞった線を消します（付箋は付箋の × で消します）']];
 function anBtnState(){
   const bar=$('#anBar');if(!bar)return;const cfg=anCfg();const k=App.cur&&App.cur.key;
   bar.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===cfg.tool));
@@ -307,13 +309,13 @@ body.anmode #stages .stagebox.pages{cursor:default}
     $$('#panel .tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab==='notes'));
     const d=AN.data.get(c.key);
     if(!d){body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));anLoad(c.key).then(()=>{if(panelTab==='notes')renderPanel()});return}
-    const pages=Object.keys(d.pages).map(Number).filter(p=>{const pg=d.pages[p];return(pg.notes&&pg.notes.length)||(pg.ink&&pg.ink.length)}).sort((a,b)=>a-b);
+    const pages=Object.keys(d.pages).map(Number).filter(p=>{const pg=d.pages[p];return(pg.notes&&pg.notes.length)||(pg.ink&&pg.ink.length)||(pg.hide&&pg.hide.length)}).sort((a,b)=>a-b);
     if(!pages.length){body.replaceChildren(h('div',{class:'hint'},'この本にはまだ書き込みがありません。上の鉛筆ボタンか M キーで書き込みモードにして、ページをクリックすると付箋を貼れます。'));return}
     const cur=c.reader.spreads[c.reader.si];
     const list=h('div',{class:'anlist'},pages.map(p=>{
-      const pg=d.pages[p];const nn=(pg.notes||[]).length,ni=(pg.ink||[]).length;
+      const pg=d.pages[p];const nn=(pg.notes||[]).length,ni=(pg.ink||[]).length,nh=(pg.hide||[]).length;
       return h('button',{class:'anitem'+(cur.includes(p)?' cur':''),onclick:()=>c.reader.goto(p)},
-        h('div',{class:'anh'},h('b',{},`p.${p+1}`),h('span',{},[nn?`付箋 ${nn}`:'',ni?`手書き ${ni}`:''].filter(Boolean).join('・'))),
+        h('div',{class:'anh'},h('b',{},`p.${p+1}`),h('span',{},[nn?`付箋 ${nn}`:'',ni?`手書き ${ni}`:'',nh?`隠す ${nh}`:''].filter(Boolean).join('・'))),
         ...(pg.notes||[]).slice(0,3).map(n=>h('div',{class:'ans',style:`border-color:${(AN_PAL[n.c]||AN_PAL[0]).ink}`},(n.text||'').slice(0,80))));
     }));
     const clearAll=h('button',{class:'dangerlink',onclick:async()=>{
@@ -344,7 +346,7 @@ function textIndex(doc){
 }
 function hlUnwrap(doc){
   const ps=new Set();
-  doc.querySelectorAll('mark.bvhl').forEach(m=>{const p=m.parentNode;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);ps.add(p)});
+  doc.querySelectorAll('mark.bvhl,mark.bvhide').forEach(m=>{const p=m.parentNode;while(m.firstChild)p.insertBefore(m.firstChild,m);p.removeChild(m);ps.add(p)});
   ps.forEach(p=>p.normalize());
 }
 function hlApply(force){
@@ -354,8 +356,17 @@ function hlApply(force){
   if(!d){anLoad(c.key).then(()=>{if(App.cur===c)hlApply(true)});return}
   if(!force&&doc._hlDone)return;doc._hlDone=true;
   hlUnwrap(doc);
-  const list=hlList(c.key,r.ci)||[];if(!list.length)return;
-  if(!doc.getElementById('bvhlcss'))doc.head.append(Object.assign(doc.createElement('style'),{id:'bvhlcss',textContent:'mark.bvhl{color:inherit!important;border-radius:2px;padding:0;cursor:pointer}mark.bvhl.nte::after{content:"✎";font-size:.7em;margin-inline-start:1px;vertical-align:super;color:#c07a00}mark.bvhl.flash{outline:2px solid #e3a857;outline-offset:1px}'}));
+  const list=hlList(c.key,r.ci)||[];
+  if(!doc.getElementById('bvhlcss'))doc.head.append(Object.assign(doc.createElement('style'),{id:'bvhlcss',textContent:'mark.bvhl{color:inherit!important;border-radius:2px;padding:0;cursor:pointer}mark.bvhl.nte::after{content:"✎";font-size:.7em;margin-inline-start:1px;vertical-align:super;color:#c07a00}mark.bvhl.flash,mark.bvhide.flash{outline:2px solid #e3a857;outline-offset:1px}'}));
+  wrapMarks(doc,list,(hl,last)=>{
+    const m=doc.createElement('mark');m.className='bvhl'+(hl.note&&last?' nte':'');m.dataset.id=hl.id;
+    m.setAttribute('style',`background-color:${hlBg(hl.c)}!important`);if(hl.note)m.title=hl.note.slice(0,300);return m;
+  });
+  if(typeof hideApplyReflow==='function')hideApplyReflow(doc,c.key,r.ci);
+}
+// wraps each item's text range [s,e) (re-anchored by its quote if the text moved) in marks made by mk(item,isLastSegment)
+function wrapMarks(doc,list,mk){
+  if(!list.length)return;
   const{nodes,full}=textIndex(doc);const segs=new Map();
   for(const hl of list){
     let s=hl.s,e=hl.e;
@@ -374,9 +385,7 @@ function hlApply(force){
     arr.sort((x,y)=>y.a-x.a);
     for(const sg of arr){
       const tail=n.splitText(sg.a);tail.splitText(sg.b-sg.a);
-      const m=doc.createElement('mark');m.className='bvhl'+(sg.hl.note&&sg.lastSeg?' nte':'');m.dataset.id=sg.hl.id;
-      m.setAttribute('style',`background-color:${hlBg(sg.hl.c)}!important`);if(sg.hl.note)m.title=sg.hl.note.slice(0,300);
-      tail.parentNode.insertBefore(m,tail);m.append(tail);
+      const m=mk(sg.hl,sg.lastSeg);tail.parentNode.insertBefore(m,tail);m.append(tail);
     }
   }
 }
@@ -396,6 +405,7 @@ function hlWire(doc){
   doc.addEventListener('keyup',e=>{if(e.shiftKey)showSel()});
   doc.addEventListener('mousedown',e=>{if(!e.target.closest||!e.target.closest('mark.bvhl'))hlHidePop()});
   doc.addEventListener('click',e=>{
+    const hm=e.target.closest&&e.target.closest('mark.bvhide');if(hm&&typeof hideMarkClick==='function'){e.preventDefault();e.stopPropagation();hideMarkClick(hm);return}
     const m=e.target.closest&&e.target.closest('mark.bvhl');if(!m)return;
     const sel=doc.getSelection();if(sel&&!sel.isCollapsed)return;
     e.preventDefault();e.stopPropagation();
@@ -433,6 +443,7 @@ function hlSelPop(c,si){
     hlSwatches(-1,i=>{hlCreate(c,si,i);hlHidePop()}),
     h('div',{class:'hlrow'},
       h('button',{title:'マーカーを引いてメモを書く',onclick:()=>{const hl=hlCreate(c,si,col);if(!hl)return;const m=c.reader.doc.querySelector(`mark[data-id="${hl.id}"]`);hlMarkPop(c,hl,m?m.getBoundingClientRect():si.rect,true)}},'メモ'),
+      typeof hideCreateSel==='function'?h('button',{class:'hidebtn',title:'選んだ文字を赤シートで隠します（暗記モードでクリックしてめくる）',onclick:()=>{hideCreateSel(c,si);hlHidePop()}},'隠す'):null,
       window.ttsSpeak?h('button',{title:'選んだ文字を読み上げます',onclick:()=>{hlHidePop();ttsSpeak(si.q,'選択した文字','sel')}},'読み上げ'):null,
       h('button',{onclick:()=>{navigator.clipboard.writeText(si.q).then(()=>toast('コピーしました'),()=>toast('コピーできませんでした'));hlHidePop()}},'コピー')));
   hlPlace(pop,si.rect);
@@ -461,12 +472,12 @@ function hlPanel(c,body){
   if(!d){body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));anLoad(c.key).then(()=>{if(panelTab==='notes')renderPanel()});return}
   const r=c.reader;const names=typeof chapterList==='function'?chapterList(r):[];
   const items=[];
-  for(const[key,pg]of Object.entries(d.pages)){if(!key.startsWith('c')||!pg.hl)continue;const ci=+key.slice(1);for(const hl of pg.hl)items.push({ci,hl})}
+  for(const[key,pg]of Object.entries(d.pages)){if(!key.startsWith('c'))continue;const ci=+key.slice(1);for(const hl of pg.hl||[])items.push({ci,hl});for(const hd of pg.hide||[])items.push({ci,hl:hd,hide:true})}
   items.sort((a,b)=>a.ci-b.ci||a.hl.s-b.hl.s);
-  if(!items.length){body.replaceChildren(h('div',{class:'hint'},'この本にはまだマーカーがありません。本文の文字をドラッグで選ぶと、マーカーを引いたりメモを書いたりできます。'));return}
-  const list=h('div',{class:'anlist'},items.map(({ci,hl})=>h('button',{class:'anitem'+(ci===r.ci?' cur':''),onclick:()=>hlJump(c,ci,hl.id)},
+  if(!items.length){body.replaceChildren(h('div',{class:'hint'},'この本にはまだマーカーがありません。本文の文字をドラッグで選ぶと、マーカーを引いたり、メモを書いたり、赤シートで隠したりできます。'));return}
+  const list=h('div',{class:'anlist'},items.map(({ci,hl,hide})=>h('button',{class:'anitem'+(ci===r.ci?' cur':''),onclick:()=>hlJump(c,ci,hl.id)},
     h('div',{class:'anh'},h('b',{},names[ci]?(names[ci].length>18?names[ci].slice(0,18)+'…':names[ci]):`第${ci+1}部分`)),
-    h('div',{class:'ans',style:`border-color:${(AN_PAL[hl.c]||AN_PAL[0]).ink}`},hl.q.slice(0,90)),
+    h('div',{class:'ans',style:`border-color:${hide?'#d93030':(AN_PAL[hl.c]||AN_PAL[0]).ink}`},(hide?(hl.known?'✓ 隠す：':'■ 隠す：'):'')+hl.q.slice(0,90)),
     hl.note?h('div',{class:'ann'},'✎ '+hl.note.slice(0,120)):null)));
   const clearAll=h('button',{class:'dangerlink',onclick:async()=>{
     const ok=await modal({title:'この本のマーカーとメモをすべて消す',body:h('div',{class:'mbody'},`『${c.name}』のマーカーとメモをすべて消します。この操作は元に戻せません。`),buttons:[{label:'キャンセル',value:null},{label:'すべて消す',danger:true,value:true}]});
