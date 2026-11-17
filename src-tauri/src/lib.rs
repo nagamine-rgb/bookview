@@ -458,6 +458,28 @@ fn note_path(app: &AppHandle, key: &str) -> Result<PathBuf, String> {
     Ok(d.join(format!("{safe}.json")))
 }
 
+// one folder only (never recursive): used to find the next / previous book next to the open one
+#[derive(Serialize)]
+struct DirEnt {
+    name: String,
+    is_dir: bool,
+}
+
+#[tauri::command]
+fn list_dir(path: String) -> Result<Vec<DirEnt>, String> {
+    let rd = fs::read_dir(&path).map_err(|e| e.to_string())?;
+    let mut out = Vec::new();
+    for e in rd.flatten() {
+        let name = e.file_name().to_string_lossy().to_string();
+        if name.starts_with('.') {
+            continue;
+        }
+        let is_dir = e.file_type().map(|t| t.is_dir()).unwrap_or(false);
+        out.push(DirEnt { name, is_dir });
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 fn note_get(app: AppHandle, key: String) -> Result<Option<String>, String> {
     let p = note_path(&app, &key)?;
@@ -707,6 +729,7 @@ pub fn run() {
             gemini_upload,
             thumbs_clear,
             note_get,
+            list_dir,
             note_put,
             notes_clear,
             pick_folder,

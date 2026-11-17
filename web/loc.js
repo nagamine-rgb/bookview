@@ -1,0 +1,129 @@
+'use strict';
+/* Next / previous book in the same folder, and "where is this book" (shown on the shelf). Windows app only. */
+const BOOK_EXT=['pdf','epub','zip','cbz','txt'];
+const NB={armed:null,cache:new Map(),timer:0};
+const pdirOf=p=>p.replace(/[\\/][^\\/]*$/,'');
+const psep=p=>p.includes('\\')?'\\':'/';
+const isDirBook=c=>c.key.startsWith('img:');
+
+async function siblingsOf(c){
+  const path=c.meta&&c.meta.path;if(!isNative||!path)return null;
+  const dir=pdirOf(path);const isDir=isDirBook(c);const ck=dir+'|'+isDir;
+  const hit=NB.cache.get(ck);if(hit&&Date.now()-hit.t<30000)return hit.v;
+  let ents;try{ents=await invoke('list_dir',{path:dir})}catch(e){return null}
+  const list=ents.filter(e=>isDir?e.is_dir:(!e.is_dir&&BOOK_EXT.includes(extOf(e.name)))).map(e=>e.name).sort(natSort);
+  const v={dir,isDir,list};NB.cache.set(ck,{t:Date.now(),v});return v;
+}
+async function siblingBook(c,step){
+  const s=await siblingsOf(c);if(!s)return null;
+  const me=pbase(c.meta.path);let i=s.list.indexOf(me);
+  if(i<0){const lo=me.toLowerCase();i=s.list.findIndex(n=>n.toLowerCase()===lo)}
+  if(i<0)return null;
+  const n=s.list[i+step];if(!n)return null;
+  return{name:n,path:s.dir+psep(c.meta.path)+n,isDir:s.isDir};
+}
+async function openSibling(c,t){
+  nbHide();
+  const idx=App.tabs.indexOf(c);
+  closeReader(c);
+  await openPath(t.path,t.isDir);
+  const n=App.cur;
+  if(n&&n!==c&&idx>=0){const i=App.tabs.indexOf(n);if(i>=0&&i!==idx){App.tabs.splice(i,1);App.tabs.splice(Math.min(idx,App.tabs.length),0,n);window.renderTabs&&renderTabs()}}
+}
+
+/* ---- at the last / first page: first press shows the next book, second press opens it ---- */
+function nbHide(){clearTimeout(NB.timer);const b=$('#nbBar');if(b)b.hidden=true}
+function nbShow(msg,t,step){
+  const b=$('#nbBar');clearTimeout(NB.timer);
+  const name=t?(t.isDir?t.name:stripExt(t.name)):'';
+  b.replaceChildren(...[h('span',{class:'m'},msg),
+    t?h('button',{class:'primary',onclick:()=>{const c=App.cur;if(c)openSibling(c,t)}},step>0?`次の本『${name}』を開く →`:`← 前の本『${name}』を開く`):null,
+    t?h('span',{class:'hint2'},step>0?'もう一度「次へ」でも開きます':'もう一度「前へ」でも開きます'):null,
+    h('button',{class:'x',title:'閉じる',onclick:()=>{NB.armed=null;nbHide()}},'✕')].filter(Boolean));
+  b.hidden=false;NB.timer=setTimeout(()=>{NB.armed=null;nbHide()},9000);
+}
+async function nbBoundary(step){
+  const c=App.cur;if(!c)return;const now=Date.now();const a=NB.armed;
+  if(a&&a.step===step&&a.key===c.key){
+    if(now-a.t<700)return; // a burst of wheel/key events: wait for a real second press
+    if(a.target){openSibling(c,a.target);return}
+  }
+  NB.armed={step,key:c.key,t:now,target:null};
+  const msg=step>0?'最後のページです。':'最初のページです。';
+  const t=await siblingBook(c,step);
+  if(App.cur!==c||!NB.armed||NB.armed.key!==c.key)return;
+  NB.armed.target=t;
+  nbShow(t?msg:msg+(c.meta.path&&isNative?(step>0?'このフォルダにはこの後の本がありません。':'このフォルダにはこの前の本がありません。'):''),t,step);
+}
+{
+  const atEnd=(r,step)=>r.kind==='pages'?(step>0?r.si>=r.spreads.length-1:r.si<=0)
+    :(!r.loading&&(step>0?(r.page>=r.pages-1&&r.ci>=r.chap.length-1):(r.page<=0&&r.ci<=0)));
+  for(const C of[PageReader,ReflowReader]){
+    const on=C.prototype.next,op=C.prototype.prev;
+    C.prototype.next=function(){if(App.cur&&this===App.cur.reader&&atEnd(this,1)){nbBoundary(1);return}return on.apply(this,arguments)};
+    C.prototype.prev=function(){if(App.cur&&this===App.cur.reader&&atEnd(this,-1)){nbBoundary(-1);return}return op.apply(this,arguments)};
+  }
+  const origNav=afterNav;afterNav=function(){origNav();const c=App.cur;if(c&&!$('#panel').hidden&&$('#locBar')._key!==c.key)renderLoc();if(NB.armed&&(!c||c.key!==NB.armed.key||!atEnd(c.reader,NB.armed.step))){NB.armed=null;nbHide()}};
+  const origAct=window.onTabActivated;window.onTabActivated=function(){NB.armed=null;nbHide();origAct&&origAct.apply(this,arguments)};
+  const sv=showView;showView=function(v){if(v!=='reader'){NB.armed=null;nbHide()}return sv.apply(this,arguments)};
+  document.head.append(h('style',{},`
+#nbBar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:9;background:rgba(24,24,28,.97);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;box-shadow:0 6px 24px #0009;padding:8px 10px;display:flex;align-items:center;gap:10px;font-size:13px;color:#e8e4dc;max-width:calc(100% - 28px);flex-wrap:wrap}
+#nbBar .hint2{font-size:11px;color:var(--muted)}
+#nbBar button{font-size:12.5px;padding:5px 12px}
+#nbBar .x{padding:2px 8px;border-color:var(--line)}
+#locBar{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
+#locBar .lp{display:flex;align-items:center;gap:6px;min-width:0}
+#locBar .lp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d6d2c9}
+#locBar .lp i{flex:none;width:15px;height:15px;opacity:.75}
+#locBar .lb{display:flex;gap:5px;flex-wrap:wrap}
+#locBar button{font-size:11.5px;padding:3px 8px;border-color:var(--line)}
+#locBar button:disabled{opacity:.35}
+.book.flash .cv{outline:3px solid var(--accent);outline-offset:3px;transition:outline-color .3s}
+`));
+  $('#reader').append(h('div',{id:'nbBar',hidden:true}));
+}
+
+/* ---- side panel: where this book lives ---- */
+function shelfLoc(path){
+  const norm=s=>s.replace(/\\/g,'/').replace(/\/+$/,'').toLowerCase();const p=norm(path);
+  let best=null;
+  for(const r of shelfRoots()){const rn=norm(r);if(p.startsWith(rn+'/')&&(!best||rn.length>best.n)){const rel=path.replace(/\\/g,'/').slice(rn.length+1);best={root:r,dir:rel.includes('/')?rel.slice(0,rel.lastIndexOf('/')):'',n:rn.length}}}
+  return best;
+}
+function revealInShelf(path){
+  const loc=shelfLoc(path);if(!loc)return;
+  Store.data.prefs.shelfSel={root:loc.root,dir:loc.dir};Store.saveSoon();
+  showView('shelf');
+  const want=path.replace(/\\/g,'/').toLowerCase();let tries=0;
+  const find=()=>{
+    const el=[...$$('#shelf .book')].find(b=>(b.dataset.path||'').replace(/\\/g,'/').toLowerCase()===want);
+    if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2500);return}
+    if(++tries<25)setTimeout(find,200);
+  };
+  if(!Shelf.entries.length&&!Shelf.scanning)scanShelf();
+  setTimeout(find,80);
+}
+let locTok=0;
+async function renderLoc(){
+  const bar=$('#locBar');if(!bar)return;
+  const c=App.cur;const path=c&&c.meta&&c.meta.path;
+  if(!c||!isNative||!path){bar.hidden=true;return}
+  bar.hidden=false;bar._key=c.key;const tok=++locTok;
+  const dir=pdirOf(path);const loc=shelfLoc(path);
+  const prevB=h('button',{disabled:true,title:'同じフォルダの前の本'},'← 前の本'),nextB=h('button',{disabled:true,title:'同じフォルダの次の本'},'次の本 →');
+  bar.replaceChildren(
+    h('div',{class:'lp',title:dir},h('i',{html:svg('folder')}),h('span',{},pbase(dir)||dir)),
+    h('div',{class:'lb'},
+      loc?h('button',{title:'本棚でこの本の入っているフォルダを開きます',onclick:()=>revealInShelf(path)},'本棚で場所を表示')
+         :h('button',{title:'この本のフォルダを本棚に登録します（中の本が表紙付きで並びます）',onclick:async()=>{await addShelfRoot(dir);renderLoc();revealInShelf(path)}},'このフォルダを本棚に追加'),
+      prevB,nextB));
+  const[p,n]=await Promise.all([siblingBook(c,-1),siblingBook(c,1)]);
+  if(tok!==locTok||App.cur!==c)return;
+  const lab=t=>t.isDir?t.name:stripExt(t.name);
+  if(p){prevB.disabled=false;prevB.title='前の本：'+lab(p);prevB.onclick=()=>openSibling(c,p)}
+  if(n){nextB.disabled=false;nextB.title='次の本：'+lab(n);nextB.onclick=()=>openSibling(c,n)}
+}
+{
+  $('#panel .tabs').after(h('div',{id:'locBar',hidden:true}));
+  const origRP=renderPanel;renderPanel=function(){renderLoc();return origRP.apply(this,arguments)};
+}

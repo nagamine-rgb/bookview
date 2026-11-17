@@ -28,7 +28,7 @@ function renderHome(){
   if(!books.length)cont.replaceChildren(h('div',{class:'empty'},'まだありません。本を開くとここに表示され、次は続きから読めます。'));
   else cont.replaceChildren(...books.slice(0,6).map(([key,m])=>{
     const pr=Math.round((m.progress||0)*100);
-    return h('div',{class:'book',title:m.name,onclick:()=>{App.pendingBm=null;if(App.cur&&App.cur.key===key)showView('reader');else reopenBook(key,m)}},
+    return h('div',{class:'book','data-path':e.path||'',title:m.name,onclick:()=>{App.pendingBm=null;if(App.cur&&App.cur.key===key)showView('reader');else reopenBook(key,m)}},
       h('div',{class:'cv'},setThumb(h('img',{alt:'',draggable:'false'}),key,m),h('span',{class:'kd'},m.type||''),h('div',{class:'pr'},h('i',{style:`width:${pr}%`}))),
       h('div',{class:'bt'},m.name||'(無題)'),h('div',{class:'meta2'},`${pr}%・${relTime(m.t)}`));
   }));
@@ -62,7 +62,7 @@ function shelfCard(e,obs){
   const m=Store.data.books[entryKey(e)];const pr=m?Math.round((m.progress||0)*100):0;
   const cv=h('div',{class:'cv'},h('span',{},'…'),h('span',{class:'kd'},e.kind==='images'?`画像 ${e.count}`:(KIND_LABEL[e.kind]||e.kind)),m?h('div',{class:'pr'},h('i',{style:`width:${pr}%`})):null);
   cv._e=e;obs.observe(cv);
-  return h('div',{class:'book',title:(e.dir?e.dir+'/':'')+e.name+(m?`\n${pr}% 読了`:''),onclick:()=>openEntry(e)},cv,h('div',{class:'bt'},e.kind==='images'?e.name:stripExt(e.name)));
+  return h('div',{class:'book','data-path':e.path||'',title:(e.dir?e.dir+'/':'')+e.name+(m?`\n${pr}% 読了`:''),onclick:()=>openEntry(e)},cv,h('div',{class:'bt'},e.kind==='images'?e.name:stripExt(e.name)));
 }
 function shelfRootsShown(){return isNative?shelfRoots():[...new Set(Shelf.entries.map(e=>e.root))]}
 function shelfTree(){
