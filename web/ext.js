@@ -127,15 +127,35 @@ ACTIONS.shelfAdd=async()=>{
   Shelf.pickForWeb=true;$('#dirIn').click();
 };
 ACTIONS.shelfRescan=()=>{if(isNative)scanShelf();else ACTIONS.shelfAdd()};
-async function scanShelf(){
+// the last good list of each shelf folder is kept on disk, so the shelf shows at once on start
+// and does not go empty when a folder can't be read for a moment (drive not ready, network, …)
+const shelfCacheKey=r=>'sc'+fnv(r);
+async function shelfCacheLoad(root){try{const s=await invoke('note_get',{key:shelfCacheKey(root)});return s?JSON.parse(s):null}catch(e){return null}}
+function shelfCacheSave(root,ents){invoke('note_put',{key:shelfCacheKey(root),json:JSON.stringify(ents.map(e=>{const o=Object.assign({},e);delete o.root;delete o.cached;return o}))}).catch(()=>{})}
+let scanGen=0;
+async function scanShelf(retry=0){
   if(!isNative){renderShelf();return}
-  Shelf.scanning=true;renderShelf();
-  const all=[];
-  for(const root of shelfRoots()){
-    try{const ents=await invoke('scan_library',{root});for(const e of ents){e.root=root;all.push(e)}}
-    catch(err){all.push({root,missing:true,err:String(err)})}
+  const gen=++scanGen;const roots=[...shelfRoots()];
+  const refresh=()=>{renderShelf();if(document.body.dataset.view==='home')renderHome()};
+  if(!Shelf.entries.length&&roots.length){
+    const all=[];for(const root of roots){const c=await shelfCacheLoad(root);if(c)for(const e of c){e.root=root;e.cached=true;all.push(e)}}
+    if(gen!==scanGen)return;
+    if(all.length){Shelf.entries=all;refresh()}
   }
-  Shelf.entries=all;Shelf.scanning=false;renderShelf();if(document.body.dataset.view==='home')renderHome();
+  Shelf.scanning=true;renderShelf();
+  const all=[];let failed=false;
+  for(const root of roots){
+    try{const ents=await invoke('scan_library',{root});for(const e of ents)e.root=root;all.push(...ents);shelfCacheSave(root,ents)}
+    catch(err){
+      failed=true;console.warn('scan',root,err);
+      all.push(...Shelf.entries.filter(e=>e.root===root&&!e.missing));
+      if(!all.some(e=>e.root===root&&!e.missing)){const c=await shelfCacheLoad(root);if(c)for(const e of c){e.root=root;e.cached=true;all.push(e)}}
+      all.push({root,missing:true,err:`「${pbase(root)||root}」を読み込めませんでした: ${err}`});
+    }
+  }
+  if(gen!==scanGen)return;
+  Shelf.entries=all;Shelf.scanning=false;refresh();
+  if(failed&&retry<2)setTimeout(()=>{if(gen===scanGen)scanShelf(retry+1)},retry?20000:5000);
 }
 // web: a picked folder becomes a session-only shelf
 $('#dirIn').addEventListener('change',e=>{

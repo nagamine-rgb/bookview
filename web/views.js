@@ -81,6 +81,13 @@ function shelfTree(){
   return roots;
 }
 let shelfObs=null;
+// a folder that could not be read: say so where the books should be, keep the last known list, offer a retry
+function shelfWarn(){
+  const miss=Shelf.entries.filter(e=>e.missing);if(!miss.length)return[];
+  return[h('div',{class:'shelfwarn'},h('div',{},...miss.map(m=>h('div',{},'⚠ '+(m.err||'フォルダを読み込めませんでした')))),
+    h('div',{class:'hint'},Shelf.entries.some(e=>e.cached)?'前回読み込んだときの一覧を表示しています。':'ドライブがつながっているか、フォルダの場所が変わっていないか確認してください。'),
+    h('button',{onclick:()=>scanShelf()},'もう一度読み込む'))];
+}
 function renderShelf(){
   const P=Store.data.prefs;
   const sel=P.shelfSel||null;
@@ -125,7 +132,7 @@ function renderShelf(){
   shelfObs=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){shelfObs.unobserve(en.target);loadCover(en.target._e,en.target)}},{root:$('#shelfPane'),rootMargin:'600px'});
   const box=$('#shelf');
   if(!ents.length){
-    box.replaceChildren(h('div',{class:'empty'},Shelf.scanning?'フォルダを読み込んでいます…':q?'見つかりませんでした。':!shelfRootsShown().length?'左の「＋ 追加」で本のフォルダを選ぶと、中の本が表紙付きで並びます。':'該当する本がありません。'));
+    box.replaceChildren(...shelfWarn(),h('div',{class:'empty'},Shelf.scanning?'フォルダを読み込んでいます…':q?'見つかりませんでした。':!shelfRootsShown().length?'左の「＋ 追加」で本のフォルダを選ぶと、中の本が表紙付きで並びます。':'該当する本がありません。'));
     return;
   }
   const out=[];
@@ -144,7 +151,7 @@ function renderShelf(){
     const key=sort==='recent'||sort==='reading'?(e=>books[entryKey(e)]?.t||0):(e=>e.mtime||0);
     out.push(h('div',{class:'shelf'},ents.sort((a,b)=>key(b)-key(a)).map(e=>shelfCard(e,shelfObs))));
   }
-  box.replaceChildren(...out);
+  box.replaceChildren(...shelfWarn(),...out);
 }
 {let t=0;$('#shelfQ').addEventListener('input',()=>{clearTimeout(t);t=setTimeout(renderShelf,180)})}
 $('#shelfSort').addEventListener('change',()=>{Store.data.prefs.shelfSort=$('#shelfSort').value;Store.saveSoon();renderShelf()});
