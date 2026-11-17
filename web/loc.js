@@ -35,13 +35,16 @@ async function openSibling(c,t){
 function nbHide(){clearTimeout(NB.timer);NB.shown=null;const b=$('#nbBar');if(b)b.hidden=true}
 function nbShow(msg,prev,next,step){
   const b=$('#nbBar');clearTimeout(NB.timer);
-  const lab=t=>t.isDir?t.name:t.name;
-  const row=(t,dir)=>t?h('button',{class:'nbrow',onclick:()=>{const c=App.cur;if(c)openSibling(c,t)}},
-      h('span',{class:'nbk'},dir<0?'前の本':'次の本',h('kbd',{},dir<0?'[':']')),h('span',{class:'nbn'},lab(t)),(dir===step?h('span',{class:'nbh'},dir>0?'もう一度「次へ」でも開きます':'もう一度「前へ」でも開きます'):null))
-    :h('div',{class:'nbrow off'},h('span',{class:'nbk'},dir<0?'前の本':'次の本'),h('span',{class:'nbn'},dir<0?'（このフォルダの最初の本です）':'（このフォルダの最後の本です）'));
-  const kids=[h('div',{class:'nbt'},h('span',{class:'ic'},'✓'),msg,h('button',{class:'x',title:'閉じる（Esc）',onclick:()=>{NB.armed=null;nbHide()}},'✕'))];
-  if(prev||next)kids.push(row(prev,-1),row(next,1));
-  b.replaceChildren(...kids);
+  const name=t=>t.isDir?t.name:stripExt(t.name);
+  const btn=(t,dir)=>t?h('button',{class:'primary nbb',title:(dir<0?'前の本を開く（[ キー）':'次の本を開く（] キー）'),onclick:()=>{const c=App.cur;if(c)openSibling(c,t)}},
+      dir<0?`← 前の本『${name(t)}』を開く`:`次の本『${name(t)}』を開く →`)
+    :h('button',{class:'nbb',disabled:true},dir<0?'前の本はありません（このフォルダの最初）':'次の本はありません（このフォルダの最後）');
+  const any=prev||next;
+  b.replaceChildren(...[
+    h('span',{class:'m'},msg),
+    any?h('div',{class:'nbbs'},btn(prev,-1),btn(next,1)):null,
+    any&&(step>0?next:prev)?h('span',{class:'hint2'},step>0?'もう一度「次へ」でも開きます':'もう一度「前へ」でも開きます'):null,
+    h('button',{class:'x',title:'閉じる（Esc）',onclick:()=>{NB.armed=null;nbHide()}},'✕')].filter(Boolean));
   NB.shown={prev,next};
   b.hidden=false;NB.timer=setTimeout(()=>{NB.armed=null;nbHide()},12000);
 }
@@ -70,17 +73,13 @@ async function nbBoundary(step){
   const origAct=window.onTabActivated;window.onTabActivated=function(){NB.armed=null;nbHide();origAct&&origAct.apply(this,arguments)};
   const sv=showView;showView=function(v){if(v!=='reader'){NB.armed=null;nbHide()}return sv.apply(this,arguments)};
   document.head.append(h('style',{},`
-#nbBar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:9;background:rgba(30,34,42,.97);border:1px solid #3d5a80;border-radius:12px;box-shadow:0 8px 28px #000a;padding:10px;display:flex;flex-direction:column;gap:7px;font-size:13px;color:#e8e4dc;width:min(560px,calc(100% - 28px))}
-#nbBar .nbt{display:flex;align-items:center;gap:8px;padding:0 2px 2px}
-#nbBar .nbt .ic{width:18px;height:18px;border-radius:50%;background:#4a90d9;color:#fff;font-size:11px;display:inline-flex;align-items:center;justify-content:center;flex:none}
-#nbBar .nbt .x{margin-left:auto;padding:1px 8px;font-size:12px;border-color:var(--line)}
-#nbBar .nbrow{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 12px;border-radius:8px;background:#ffffff0d;border:1px solid #ffffff14;cursor:pointer}
-#nbBar .nbrow:hover{background:#ffffff1a;border-color:#4a90d9}
-#nbBar .nbrow.off{cursor:default;opacity:.55}
-#nbBar .nbk{font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:6px}
-#nbBar .nbk kbd{font:11px/1 ui-monospace,monospace;border:1px solid #556;border-radius:4px;padding:2px 5px;color:#cfd6e0;font-weight:400}
-#nbBar .nbn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#nbBar .nbh{width:100%;font-size:11px;color:var(--muted);margin-top:-4px}
+#nbBar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:9;background:rgba(24,24,28,.97);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;box-shadow:0 6px 24px #0009;padding:9px 10px 9px 14px;display:flex;align-items:center;gap:12px;font-size:13px;color:#e8e4dc;max-width:calc(100% - 28px)}
+#nbBar .m{white-space:nowrap}
+#nbBar .nbbs{display:flex;flex-direction:column;gap:6px;min-width:0}
+#nbBar .nbb{font-size:12.5px;padding:6px 12px;text-align:left;max-width:min(520px,60vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#nbBar .nbb:disabled{opacity:.45}
+#nbBar .hint2{font-size:11px;color:var(--muted);max-width:10.5em;line-height:1.45}
+#nbBar .x{padding:2px 8px;border-color:var(--line)}
 #locBar{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
 #locBar .lp{display:flex;align-items:center;gap:6px;min-width:0}
 #locBar .lp span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#d6d2c9}
