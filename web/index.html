@@ -1499,12 +1499,11 @@ function togglePanel(force){
 }
 $$('#panel .tabs button').forEach(b=>b.addEventListener('click',()=>{panelTab=b.dataset.tab;renderPanel()}));
 let thumbObs=null;
-function renderPanel(){
-  const c=App.cur,body=$('#pbody');if(!c)return;
-  $$('#panel .tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===panelTab));
-  thumbObs&&thumbObs.disconnect();thumbObs=null;
+function renderPanel(tab=panelTab,body=$('#pbody')){
+  const c=App.cur;if(!c||!body)return;const left=body.id==='pbody';
+  if(left){$$('#panel .tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));thumbObs&&thumbObs.disconnect();thumbObs=null}
   const r=c.reader;
-  if(panelTab==='toc'){
+  if(tab==='toc'){
     if(!r.toc||!r.toc.length){body.replaceChildren(h('div',{class:'hint'},'この本には目次がありません。'));return}
     const mk=items=>h('ul',{},items.map(t=>h('li',{},h('button',{class:'tocb',onclick:()=>{const p=r.gotoToc(t);p&&p.catch&&p.catch(errorModal)},disabled:(t.page==null&&t.ci==null)||null},t.label),t.children&&t.children.length?mk(t.children):null)));
     const root=h('div',{class:'toc'},mk(r.toc));
@@ -1512,7 +1511,7 @@ function renderPanel(){
     const flat=[];const fl=a=>a.forEach(t=>{flat.push(t);fl(t.children||[])});fl(r.toc);
     btns.forEach((b,i)=>b._t=flat[i]);
     body.replaceChildren(root);
-  }else if(panelTab==='thumbs'){
+  }else if(tab==='thumbs'){
     const grid=h('div',{class:'thumbs'});
     thumbObs=new IntersectionObserver(ents=>{for(const en of ents){if(!en.isIntersecting)continue;const el=en.target;thumbObs.unobserve(el);r.src.thumb(+el.dataset.i,120).then(cv=>{if(cv){el.querySelector('canvas')?.remove();el.prepend(cv)}}).catch(()=>{})}},{root:body,rootMargin:'300px'});
     for(let i=0;i<r.n;i++){const el=h('div',{class:'th','data-i':i,onclick:()=>r.goto(i)},h('span',{},i+1));grid.append(el);thumbObs.observe(el)}
@@ -1526,7 +1525,7 @@ function renderPanel(){
       h('div',{class:'hint'},'しおりはドラッグしてフォルダに移動できます。フォルダはすべての本で共通です。'));
     draw();
   }
-  markPanel(true);
+  if(left)markPanel(true);
 }
 function markPanel(scroll){
   const c=App.cur;if(!c)return;const r=c.reader,body=$('#pbody');let cur=null;
@@ -1639,7 +1638,7 @@ function bmTree({items,filter,onChange,showBook,onOpen,emptyText}){
 }
 function refreshBookmarkViews(){
   refreshStar();
-  if(App.cur&&panelTab==='bms'&&!$('#panel').hidden)renderPanel();
+  if(App.cur&&window.refreshSide)refreshSide('bms');
   const v=document.body.dataset.view;if(v==='home')renderHome();else if(v==='bms'&&window.renderBmView)renderBmView();
 }
 
@@ -1756,5 +1755,6 @@ window.addEventListener('error',e=>{reportError(e.error||e.message)});
 <script src="tabs.js"></script>
 <script src="views.js"></script>
 <script src="ui.js"></script>
+<script src="side.js"></script>
 </body>
 </html>

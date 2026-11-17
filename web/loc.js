@@ -69,7 +69,7 @@ async function nbBoundary(step){
     C.prototype.next=function(){if(App.cur&&this===App.cur.reader&&atEnd(this,1)){nbBoundary(1);return}return on.apply(this,arguments)};
     C.prototype.prev=function(){if(App.cur&&this===App.cur.reader&&atEnd(this,-1)){nbBoundary(-1);return}return op.apply(this,arguments)};
   }
-  const origNav=afterNav;afterNav=function(){origNav();const c=App.cur;if(c&&!$('#panel').hidden&&$('#locBar')._key!==c.key)renderLoc();if(NB.armed&&(!c||c.key!==NB.armed.key||!atEnd(c.reader,NB.armed.step))){NB.armed=null;nbHide()}};
+  const origNav=afterNav;afterNav=function(){origNav();const c=App.cur;if(NB.armed&&(!c||c.key!==NB.armed.key||!atEnd(c.reader,NB.armed.step))){NB.armed=null;nbHide()}};
   const origAct=window.onTabActivated;window.onTabActivated=function(){NB.armed=null;nbHide();origAct&&origAct.apply(this,arguments)};
   const sv=showView;showView=function(v){if(v!=='reader'){NB.armed=null;nbHide()}return sv.apply(this,arguments)};
   document.head.append(h('style',{},`
@@ -140,8 +140,4 @@ async function renderLoc(){
   const lab=t=>t.isDir?t.name:stripExt(t.name);
   if(p){prevB.disabled=false;prevB.title='前の本：'+lab(p);prevB.onclick=()=>openSibling(c,p)}
   if(n){nextB.disabled=false;nextB.title='次の本：'+lab(n);nextB.onclick=()=>openSibling(c,n)}
-}
-{
-  $('#panel .tabs').after(h('div',{id:'locBar',hidden:true}));
-  const origRP=renderPanel;renderPanel=function(){renderLoc();return origRP.apply(this,arguments)};
 }

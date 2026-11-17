@@ -298,19 +298,15 @@ body.anmode #stages .stagebox.pages{cursor:default}
   const sv=showView;showView=function(v){if(v!=='reader'&&AN.mode)anSetMode(false);if(v!=='reader')anFlushAll();return sv.apply(this,arguments)};
 
   /* side panel: list of pages with notes */
-  const tabBtn=h('button',{'data-tab':'notes'},'メモ');
-  $('#panel .tabs').append(tabBtn);
-  tabBtn.addEventListener('click',()=>{panelTab='notes';renderPanel()});
   const origRP=renderPanel;
-  renderPanel=function(){
-    if(panelTab!=='notes')return origRP.apply(this,arguments);
-    const c=App.cur,body=$('#pbody');if(!c)return;
+  renderPanel=function(tab=panelTab,body=$('#pbody')){
+    if(tab!=='notes')return origRP.call(this,tab,body);
+    const c=App.cur;if(!c||!body)return;
     if(c.reader.kind!=='pages')return hlPanel(c,body);
-    $$('#panel .tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab==='notes'));
     const d=AN.data.get(c.key);
-    if(!d){body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));anLoad(c.key).then(()=>{if(panelTab==='notes')renderPanel()});return}
+    if(!d){body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));anLoad(c.key).then(()=>anPanelRefresh());return}
     const pages=Object.keys(d.pages).map(Number).filter(p=>{const pg=d.pages[p];return(pg.notes&&pg.notes.length)||(pg.ink&&pg.ink.length)||(pg.hide&&pg.hide.length)}).sort((a,b)=>a-b);
-    if(!pages.length){body.replaceChildren(h('div',{class:'hint'},'この本にはまだ書き込みがありません。上の鉛筆ボタンか M キーで書き込みモードにして、ページをクリックすると付箋を貼れます。'));return}
+    if(!pages.length){body.replaceChildren(h('div',{class:'hint'},'この本にはまだ書き込みがありません。「道具」メニューの「書き込み」か M キーで書き込みモードにして、ページをクリックすると付箋を貼れます。'));return}
     const cur=c.reader.spreads[c.reader.si];
     const list=h('div',{class:'anlist'},pages.map(p=>{
       const pg=d.pages[p];const nn=(pg.notes||[]).length,ni=(pg.ink||[]).length,nh=(pg.hide||[]).length;
@@ -320,7 +316,7 @@ body.anmode #stages .stagebox.pages{cursor:default}
     }));
     const clearAll=h('button',{class:'dangerlink',onclick:async()=>{
       const ok=await modal({title:'この本の書き込みをすべて消す',body:h('div',{class:'mbody'},`『${c.name}』の付箋と手書きを、すべてのページから消します。この操作は元に戻せません。`),buttons:[{label:'キャンセル',value:null},{label:'すべて消す',danger:true,value:true}]});
-      if(!ok)return;d.pages={};AN.undo.set(c.key,[]);AN.redo.set(c.key,[]);AN.saveT.set(c.key,0);anFlush(c.key);anRender();anBtnState();renderPanel();toast('書き込みを消しました');
+      if(!ok)return;d.pages={};AN.undo.set(c.key,[]);AN.redo.set(c.key,[]);AN.saveT.set(c.key,0);anFlush(c.key);anRender();anBtnState();anPanelRefresh();toast('書き込みを消しました');
     }},'この本の書き込みをすべて消す');
     body.replaceChildren(list,h('div',{style:'padding:10px 4px'},clearAll));
   };
@@ -333,7 +329,7 @@ body.anmode #stages .stagebox.pages{cursor:default}
 .dangerlink{font-size:12px;color:#e8968c;border-color:#5a3330}
 `));
 }
-function anPanelRefresh(){if(panelTab==='notes'&&!$('#panel').hidden)renderPanel()}
+function anPanelRefresh(){window.refreshSide&&refreshSide('notes')}
 
 /* ================= EPUB / text: select text -> marker + note ================= */
 const HL_MAX=3000;
@@ -467,9 +463,8 @@ function hlMarkPop(c,hl,rect,focus){
   if(focus||hl.note)requestAnimationFrame(()=>{if(focus)ta.focus()});
 }
 function hlPanel(c,body){
-  $$('#panel .tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab==='notes'));
   const d=AN.data.get(c.key);
-  if(!d){body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));anLoad(c.key).then(()=>{if(panelTab==='notes')renderPanel()});return}
+  if(!d){body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));anLoad(c.key).then(()=>anPanelRefresh());return}
   const r=c.reader;const names=typeof chapterList==='function'?chapterList(r):[];
   const items=[];
   for(const[key,pg]of Object.entries(d.pages)){if(!key.startsWith('c'))continue;const ci=+key.slice(1);for(const hl of pg.hl||[])items.push({ci,hl});for(const hd of pg.hide||[])items.push({ci,hl:hd,hide:true})}
@@ -481,7 +476,7 @@ function hlPanel(c,body){
     hl.note?h('div',{class:'ann'},'✎ '+hl.note.slice(0,120)):null)));
   const clearAll=h('button',{class:'dangerlink',onclick:async()=>{
     const ok=await modal({title:'この本のマーカーとメモをすべて消す',body:h('div',{class:'mbody'},`『${c.name}』のマーカーとメモをすべて消します。この操作は元に戻せません。`),buttons:[{label:'キャンセル',value:null},{label:'すべて消す',danger:true,value:true}]});
-    if(!ok)return;d.pages={};AN.undo.set(c.key,[]);AN.redo.set(c.key,[]);AN.saveT.set(c.key,0);anFlush(c.key);hlApply(true);renderPanel();toast('消しました');
+    if(!ok)return;d.pages={};AN.undo.set(c.key,[]);AN.redo.set(c.key,[]);AN.saveT.set(c.key,0);anFlush(c.key);hlApply(true);anPanelRefresh();toast('消しました');
   }},'この本のマーカーとメモをすべて消す');
   body.replaceChildren(list,h('div',{style:'padding:10px 4px'},clearAll));
 }

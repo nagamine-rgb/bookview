@@ -56,7 +56,7 @@ function applyRemoteOps(ops){
   syncRefreshT=setTimeout(()=>{
     const v=document.body.dataset.view;
     if(v==='home')renderHome();else if(v==='bms')renderBmView();else if(v==='shelf')renderShelf();
-    if(App.cur){refreshStar();if(panelTab==='bms'&&!$('#panel').hidden)renderPanel()}
+    if(App.cur){refreshStar();window.refreshSide&&refreshSide('bms')}
   },150);
 }
 
