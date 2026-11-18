@@ -12,47 +12,99 @@ function pickLeftTab(){
   if(t==='thumbs'&&r&&r.kind!=='pages')t='toc';
   return t;
 }
+const KIND_BADGE={pdf:'PDF',epub:'EPUB',zip:'ZIP',txt:'TXT',images:'画像'};
+const EX_IC={
+  fold:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h7l2 2h9v11H3z"/></svg>',
+  open:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M3 8h18v11H3zM3 8l2-2h6l2 2"/></svg>',
+  file:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
+  imgs:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M21 16l-5-5-8 8"/></svg>',
+  locate:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
+  collapse:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4l5 5 5-5M7 20l5-5 5 5"/></svg>',
+};
+const exNorm=s=>(s||'').replace(/\\/g,'/').toLowerCase();
+// open a book from the explorer in the current tab (a book already open elsewhere just comes forward)
+function exOpen(e){
+  const c=App.cur;const p=exNorm(e.path);
+  if(!c||App.tabs.some(t=>exNorm(t.meta&&t.meta.path)===p))return openEntry(e);
+  return openSibling(c,{path:e.path,name:e.name,isDir:e.kind==='images'});
+}
+function exExpandTo(root,dir){
+  SIDE.open.add(root+'\u0001');let d='';
+  for(const part of(dir||'').split('/').filter(Boolean)){d=d?d+'/'+part:part;SIDE.open.add(root+'\u0001'+d)}
+}
 function renderShelfTab(body){
   const c=App.cur;if(!c)return;
   if(!isNative){body.replaceChildren(h('div',{class:'hint'},'本棚はWindowsアプリ版で使えます。'));return}
-  const loc=h('div',{id:'locBar'});
-  const roots=shelfRoots();
-  if(!roots.length){
-    body.replaceChildren(loc,h('div',{class:'hint',style:'padding:10px 4px'},'本棚にフォルダがまだありません。上の「このフォルダを本棚に追加」か、本棚の画面の「＋ 追加」で登録すると、ここに一覧が出ます。'));
-    renderLoc();return;
-  }
-  if(!Shelf.entries.length&&!Shelf.scanning)scanShelf();
-  const path=c.meta.path,here=path?shelfLoc(path):null;
-  if(!SIDE.sel||SIDE.selKey!==c.key||!roots.includes(SIDE.sel.root)){
-    SIDE.selKey=c.key;SIDE.sel=here?{root:here.root,dir:here.dir}:{root:roots[0],dir:''};SIDE.open=new Set();
-    const r0=SIDE.sel.root;SIDE.open.add(r0+'\u0001');let d='';
-    for(const part of SIDE.sel.dir.split('/').filter(Boolean)){d=d?d+'/'+part:part;SIDE.open.add(r0+'\u0001'+d)}
-  }
-  const sel=SIDE.sel;
-  // folder tree (only opened branches are drawn, so big libraries stay light)
-  const tree=shelfTree();const rows=[];let selRow=null;
-  const walk=(n,depth)=>{
-    const k=n.root+'\u0001'+n.dir;const kids=[...n.kids.values()].sort((a,b)=>natSort(a.name,b.name));const open=SIDE.open.has(k);
-    const isSel=sel.root===n.root&&sel.dir===n.dir;
-    const row=h('div',{class:'stn'+(isSel?' on':''),style:`padding-left:${4+depth*13}px`,title:n.dir||n.root,onclick:()=>{SIDE.sel={root:n.root,dir:n.dir};SIDE.open.add(k);renderPanel()}},
-      h('span',{class:'car',onclick:ev=>{if(!kids.length)return;ev.stopPropagation();open?SIDE.open.delete(k):SIDE.open.add(k);renderPanel()}},kids.length?(open?'▾':'▸'):''),
-      h('span',{class:'fi',html:svg('folder')}),h('span',{class:'nm'},n.name),h('span',{class:'c'},n.count||''));
-    if(isSel)selRow=row;rows.push(row);
-    if(open)for(const ch of kids)walk(ch,depth+1);
+  const roots=shelfRoots();const path=c.meta.path;const here=path?shelfLoc(path):null;
+  if(roots.length&&!Shelf.entries.length&&!Shelf.scanning)scanShelf();
+  const fresh=SIDE.selKey!==c.key;
+  if(fresh){SIDE.selKey=c.key;SIDE.q='';if(!SIDE.openInit){SIDE.open=new Set();SIDE.openInit=true}if(here)exExpandTo(here.root,here.dir);SIDE.scroll=null}
+  const me=exNorm(path);
+  const openPaths=new Set(App.tabs.map(t=>exNorm(t.meta&&t.meta.path)).filter(Boolean));
+  const books=Store.data.books;
+  const fileRow=(e,depth,showDir)=>{
+    const m=books[entryKey(e)];const pr=m?(m.progress||0):null;
+    const cur=exNorm(e.path)===me;
+    const st=pr==null?'':pr>=0.98?'✓ 読了':Math.max(1,Math.round(pr*100))+'%';
+    return h('button',{class:'exr file'+(cur?' cur':''),style:`padding-left:${4+depth*14}px`,title:(e.dir?e.dir+'/':'')+e.name+(cur?'\n（読んでいる本）':'\nクリックで開く'),onclick:()=>{if(!cur)exOpen(e)}},
+      h('span',{class:'car'},openPaths.has(exNorm(e.path))?h('i',{class:'dot'}):''),
+      h('span',{class:'ic',html:e.kind==='images'?EX_IC.imgs:EX_IC.file}),
+      h('span',{class:'nm'},e.kind==='images'?e.name:stripExt(e.name),showDir&&e.dir?h('small',{},'　'+e.dir):null),
+      h('span',{class:'kd'},KIND_BADGE[e.kind]||e.kind),
+      h('span',{class:'st'+(pr!=null&&pr>=0.98?' done':'')},st));
   };
-  for(const r of tree.values())walk(r,0);
-  // books directly in the selected folder
-  const norm=s=>(s||'').replace(/\\/g,'/').toLowerCase();const me=norm(path);
-  const ents=Shelf.entries.filter(e=>!e.missing&&e.root===sel.root&&e.dir===sel.dir).sort((a,b)=>natSort(a.name,b.name));
-  const books=h('div',{class:'sbooks'});let curCard=null;
-  const obs=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){obs.unobserve(en.target);loadCover(en.target._e,en.target)}},{root:body,rootMargin:'300px'});
-  for(const e of ents){const card=shelfCard(e,obs);if(norm(e.path)===me){card.classList.add('cur');curCard=card}books.append(card)}
-  const hasSub=(()=>{let n=tree.get(sel.root);for(const part of sel.dir.split('/').filter(Boolean)){n=n&&n.kids.get(part)}return!!(n&&n.kids.size)})();
-  const title=h('div',{class:'sbt'},(sel.dir?pbase(sel.dir):pbase(sel.root)||sel.root),h('span',{},`${ents.length}冊`));
-  body.replaceChildren(loc,h('div',{class:'stree'},...rows),title,
-    ents.length?books:h('div',{class:'hint',style:'padding:6px 4px'},Shelf.scanning?'フォルダを読み込んでいます…':hasSub?'このフォルダには本が直接入っていません。上のフォルダを開いてください。':'このフォルダに本はありません。'));
-  renderLoc();
-  requestAnimationFrame(()=>{selRow&&selRow.scrollIntoView({block:'nearest'});curCard&&curCard.scrollIntoView({block:'nearest'})});
+  // the list (folders and the books in them, one tree)
+  const list=h('div',{class:'exlist'});
+  const drawList=()=>{
+    const q=(SIDE.q||'').trim().toLowerCase();const rows=[];
+    if(!roots.length){list.replaceChildren(h('div',{class:'hint',style:'padding:10px 6px'},'本棚にフォルダがまだありません。下の「このフォルダを本棚に追加」か、本棚の画面の「＋ 追加」で登録すると、ここに一覧が出ます。'));return}
+    if(q){
+      const hits=Shelf.entries.filter(e=>!e.missing&&(e.name+' '+e.dir).toLowerCase().includes(q)).sort((a,b)=>natSort(a.dir+'/'+a.name,b.dir+'/'+b.name));
+      for(const e of hits.slice(0,400))rows.push(fileRow(e,0,true));
+      list.replaceChildren(...(rows.length?rows:[h('div',{class:'hint',style:'padding:10px 6px'},'見つかりませんでした。')]),hits.length>400?h('div',{class:'hint',style:'padding:6px'},`ほか ${hits.length-400} 冊（もう少し絞り込んでください）`):'');
+      return;
+    }
+    const byDir=new Map();
+    for(const e of Shelf.entries){if(e.missing)continue;const k=e.root+'\u0001'+e.dir;(byDir.get(k)||byDir.set(k,[]).get(k)).push(e)}
+    const tree=shelfTree();
+    const walk=(n,depth)=>{
+      const k=n.root+'\u0001'+n.dir;const open=SIDE.open.has(k);
+      const kids=[...n.kids.values()].sort((a,b)=>natSort(a.name,b.name));const files=(byDir.get(k)||[]).slice().sort((a,b)=>natSort(a.name,b.name));
+      const onPath=here&&here.root===n.root&&(n.dir===''||here.dir===n.dir||here.dir.startsWith(n.dir+'/'));
+      rows.push(h('button',{class:'exr dir'+(onPath?' path':''),style:`padding-left:${4+depth*14}px`,title:n.dir||n.root,onclick:()=>{open?SIDE.open.delete(k):SIDE.open.add(k);drawList()}},
+        h('span',{class:'car'},(kids.length||files.length)?(open?'▾':'▸'):''),h('span',{class:'ic',html:open?EX_IC.open:EX_IC.fold}),h('span',{class:'nm'},n.name),h('span',{class:'ct'},n.count||'')));
+      if(!open)return;
+      for(const ch of kids)walk(ch,depth+1);
+      for(const e of files)rows.push(fileRow(e,depth+1));
+    };
+    for(const r of tree.values())walk(r,0);
+    const st=list.scrollTop;
+    list.replaceChildren(...rows);
+    if(Shelf.scanning&&!Shelf.entries.length)list.append(h('div',{class:'hint',style:'padding:8px 6px'},'フォルダを読み込んでいます…'));
+    list.scrollTop=st;
+  };
+  const inp=h('input',{class:'exflt',type:'text',placeholder:'名前で絞り込み','aria-label':'本棚を名前で絞り込み',value:SIDE.q||''});
+  inp.addEventListener('input',()=>{SIDE.q=inp.value;drawList()});
+  inp.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Escape'){inp.value='';SIDE.q='';drawList();inp.blur()}});
+  const locate=()=>{if(!here){toast('この本のフォルダは本棚に登録されていません',2500);return}SIDE.q='';inp.value='';exExpandTo(here.root,here.dir);drawList();scrollCur()};
+  const scrollCur=()=>requestAnimationFrame(()=>{const el=list.querySelector('.exr.cur');if(el)el.scrollIntoView({block:'center'})});
+  const tools=h('div',{class:'extools'},inp,
+    h('button',{class:'exib',title:'今の本の場所へ','aria-label':'今の本の場所へ',html:EX_IC.locate,onclick:locate}),
+    h('button',{class:'exib',title:'すべて折りたたむ','aria-label':'すべて折りたたむ',html:EX_IC.collapse,onclick:()=>{SIDE.open=new Set();drawList()}}));
+  const dirPath=path?pdirOf(path):'';
+  const crumb=h('div',{class:'excrumb',title:dirPath},...(here?[pbase(here.root)||here.root,...here.dir.split('/').filter(Boolean)]:[pbase(dirPath)||'（場所が分かりません）']).flatMap((p,i,a)=>[i?h('span',{class:'sep'},' › '):null,i===a.length-1?h('b',{},p):p]));
+  const prevB=h('button',{disabled:true,title:'同じフォルダの前の本'},'← 前の本'),nextB=h('button',{disabled:true,title:'同じフォルダの次の本'},'次の本 →');
+  const shelfB=here?h('button',{title:'本棚の画面でこのフォルダを開く',onclick:()=>revealInShelf(path)},'本棚で開く')
+    :path?h('button',{title:'この本のフォルダを本棚に登録します',onclick:async()=>{await addShelfRoot(dirPath);SIDE.selKey=null;renderPanel()}},'このフォルダを本棚に追加'):null;
+  body.replaceChildren(h('div',{class:'explorer'},tools,crumb,list,h('div',{class:'exfoot'},prevB,nextB,shelfB)));
+  drawList();
+  if(fresh)scrollCur();
+  Promise.all([siblingBook(c,-1),siblingBook(c,1)]).then(([p,n])=>{
+    if(App.cur!==c)return;const lab=t=>t.isDir?t.name:stripExt(t.name);
+    if(p){prevB.disabled=false;prevB.title='前の本：'+lab(p);prevB.onclick=()=>openSibling(c,p)}
+    if(n){nextB.disabled=false;nextB.title='次の本：'+lab(n);nextB.onclick=()=>openSibling(c,n)}
+  });
+  SIDE.drawList=drawList;
 }
 {
   // tabs: 本棚 / サムネイル / 目次
@@ -84,7 +136,7 @@ function renderShelfTab(body){
   rz.addEventListener('pointermove',e=>{if(!st)return;$('#panel').style.width=clamp(st.w+(e.clientX-st.x),200,Math.min(560,innerWidth-360))+'px'});
   rz.addEventListener('pointerup',()=>{if(!st)return;st=null;P_().panelWidth=$('#panel').offsetWidth;Store.saveSoon()});
   // shelf list finished loading -> refresh the tab
-  const oRS=renderShelf;renderShelf=function(){oRS.apply(this,arguments);if(App.cur&&!$('#panel').hidden&&panelTab==='shelf')renderPanel()};
+  const oRS=renderShelf;renderShelf=function(){oRS.apply(this,arguments);if(App.cur&&!$('#panel').hidden&&panelTab==='shelf'&&SIDE.drawList&&$('#pbody .explorer'))SIDE.drawList()};
 }
 
 /* ---------------- right panel ---------------- */
@@ -132,18 +184,32 @@ ACTIONS.rpanel=()=>{if(!$('#ai').hidden)rightClose();else rightOpen(P_().rightTa
 #ai .rtabs{display:flex;gap:2px;padding:6px;border-bottom:1px solid var(--line)}
 #ai .rtabs button{flex:1;justify-content:center;font-size:13px}
 #ai .rtabs button.rx{flex:none;padding:4px 9px}
-#locBar{display:flex;flex-direction:column;gap:6px;padding:4px 2px 10px;border-bottom:1px solid var(--line);margin-bottom:6px;font-size:12px;color:var(--muted)}
-.stree{max-height:42%;overflow:auto;border-bottom:1px solid var(--line);padding-bottom:6px;margin-bottom:8px}
-.stn{display:flex;align-items:center;gap:5px;padding:4px 4px;border-radius:6px;cursor:pointer;font-size:12.5px;color:#d6d2c9;min-width:0}
-.stn:hover{background:#ffffff0a}.stn.on{background:#2e2619;color:var(--accent)}
-.stn .car{width:12px;flex:none;color:var(--muted);text-align:center}
-.stn .fi{width:14px;height:14px;flex:none;opacity:.75}.stn .fi svg{width:14px;height:14px}
-.stn .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.stn .c{font-size:11px;color:var(--muted)}
-.sbt{display:flex;align-items:baseline;gap:8px;font-size:13px;font-weight:600;padding:0 2px 8px;color:#e8e4dc}.sbt span{font-size:11px;color:var(--muted);font-weight:400}
-.sbooks{display:grid;grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:12px 8px}
-.sbooks .book .bt{font-size:11px}
-.sbooks .book.cur .cv{outline:3px solid var(--accent);outline-offset:2px}
+#pbody:has(.explorer){padding:0;overflow:hidden;display:flex;flex-direction:column}
+.explorer{display:flex;flex-direction:column;flex:1;min-height:0}
+.extools{display:flex;gap:4px;padding:8px 8px 6px;align-items:center}
+.exflt{flex:1;min-width:0;height:30px;box-sizing:border-box;font-size:12.5px;padding:0 10px}
+.exib{width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.exib svg{width:16px;height:16px}
+.excrumb{font-size:11.5px;color:var(--muted);padding:0 10px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.excrumb b{color:#d6d2c9;font-weight:500}
+.exlist{flex:1;overflow:auto;padding:0 6px 6px;min-height:0}
+.exr{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:6px;width:100%;height:28px;padding-right:8px;font-size:12.5px;color:#d6d2c9;white-space:nowrap;border-radius:6px;cursor:pointer}
+.exr:hover{background:#ffffff0b}
+.exr:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.exr .car{width:12px;flex:none;text-align:center;color:var(--muted);font-size:10px;display:inline-flex;justify-content:center}
+.exr .ic{width:16px;height:16px;flex:none;display:inline-flex;color:#a39d92}.exr .ic svg{width:16px;height:16px}
+.exr .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.exr .nm small{color:var(--muted);font-size:10.5px}
+.exr .ct{font-size:11px;color:var(--muted)}
+.exr .kd{font-size:10px;color:#a39d92;border:1px solid #3a3a42;border-radius:4px;padding:0 4px;line-height:15px;flex:none}
+.exr .st{width:46px;flex:none;text-align:right;font-size:11px;color:var(--muted)}
+.exr .st.done{color:#6cc28a}
+.exr.dir.path>.nm{color:#ece6da;font-weight:500}
+.exr.cur{background:#3a2d17;color:#f3d7a6;cursor:default}.exr.cur .ic,.exr.cur .st{color:var(--accent)}
+.exr .dot{display:block;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.exfoot{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);flex-wrap:wrap}
+.exfoot button{flex:1;font-size:12px;padding:6px 8px;white-space:nowrap}
+.exfoot button:disabled{opacity:.35}
 @media (max-width:1000px){
   #panel{position:absolute;left:0;top:0;bottom:0;z-index:15;box-shadow:8px 0 24px #0008}
   #ai{position:absolute;right:0;top:0;bottom:0;z-index:16;box-shadow:-8px 0 24px #0008}
