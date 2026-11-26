@@ -337,6 +337,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
   .hide-sm{display:none!important}
 }
 .shelfwarn{grid-column:1/-1;border:1px solid #6b3530;background:#2a1715;color:#f0b0a8;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:13px;margin-bottom:10px}
+#b-dir .dirarrow{width:30px;height:15px;display:block}
 </style>
 </head>
 <body data-view="home">
@@ -1304,7 +1305,9 @@ function afterNav(){
 }
 function refreshToolbar(){
   const c=App.cur;if(!c)return;const o=c.opts;
-  $('#b-dir').textContent=o.dir==='rtl'?'右綴じ':'左綴じ';
+  // reading direction shown as an arrow: right-bound books are read toward the left (←), left-bound toward the right (→)
+  $('#b-dir').innerHTML=`<svg class="dirarrow" viewBox="0 0 32 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${o.dir==='rtl'?'M29 8H4M10 2L4 8l6 6':'M3 8h25M22 2l6 6-6 6'}"/></svg>`;
+  $('#b-dir').setAttribute('aria-label',o.dir==='rtl'?'右綴じ（右から左へ読む）':'左綴じ（左から右へ読む）');
   $('#b-dir').title=o.dir==='rtl'?'右綴じ（右から左へ読む）。クリックで左綴じに切り替え（D）':'左綴じ（左から右へ読む）。クリックで右綴じに切り替え（D）';
   $('#b-spread').classList.toggle('on',!!o.spread);
   $('#b-cover').classList.toggle('on',!!o.cover);

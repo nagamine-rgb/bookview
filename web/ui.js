@@ -93,7 +93,7 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
   for(const b of[B.zoomOut,B.zoomIn,B.fontDown,B.fontUp,B.full,B.pn])if(b)b.classList.add('ic');
   const aa=h('div',{},
     h('div',{class:'mh'},'表示（本ごとに覚えます）'),
-    row('綴じ方向','',B.dir),
+    row('読む向き（綴じ方向）','',B.dir),
     row('見開き','',B.spread),
     row('表紙を単独で表示','only-pages',B.cover),
     row('表示サイズ','only-pages',B.fit,B.zoomOut,B.zoomIn),
