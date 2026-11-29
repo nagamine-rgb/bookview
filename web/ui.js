@@ -88,23 +88,19 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
   const right=h('div',{class:'ui-r'});
 
   // Aa 表示
-  const aaBtn=h('button',{class:'ui-txt',title:'表示の設定（綴じ方向・見開き・サイズ・文字・背景色など）',html:'<b>Aa</b>表示 ▾'});
+  const aaBtn=h('button',{class:'ui-txt',title:'表示の設定（表紙単独・サイズ・文字・背景色・ページ番号）',html:'<b>Aa</b>表示 ▾'});
   const row=(label,cls,...ctl)=>h('div',{class:'mrow'+(cls?' '+cls:'')},h('span',{class:'ml'},label),h('span',{class:'mc'},...ctl.filter(Boolean)));
   for(const b of[B.zoomOut,B.zoomIn,B.fontDown,B.fontUp,B.full,B.pn])if(b)b.classList.add('ic');
   const aa=h('div',{},
     h('div',{class:'mh'},'表示（本ごとに覚えます）'),
-    row('読む向き（綴じ方向）','',B.dir),
-    row('見開き','',B.spread),
     row('表紙を単独で表示','only-pages',B.cover),
     row('表示サイズ','only-pages',B.fit,B.zoomOut,B.zoomIn),
     row('文字サイズ','only-reflow',B.fontDown,B.fontUp),
     row('縦書き・横書き','only-reflow',B.wm),
     row('背景色','only-reflow',B.theme),
     h('hr'),
-    row('ページ番号を大きく表示（N）','',B.pn),
-    row('全画面（F）','',B.full));
+    row('ページ番号を大きく表示（N）','',B.pn));
   const syncAa=()=>{
-    if(B.spread)B.spread.textContent=B.spread.classList.contains('on')?'オン':'オフ';
     if(B.cover)B.cover.textContent=B.cover.classList.contains('on')?'オン':'オフ';
   };
   aa._onOpen=()=>{refreshToolbar();syncAa()};
@@ -131,7 +127,11 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
 
   // rebuild the right group in priority order; everything else goes to the menus
   for(const b of[B.bm,B.panel,B.ai])b&&b.classList.add('ic');
-  right.append(B.panel,B.bm,aaBtn,toolsBtn,B.ai,moreBtn);
+  // the four used most stay on the bar: reading direction, spread, full screen, bookmark
+  if(B.spread){B.spread.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5z"/><path d="M12 6v13"/></svg><span class="hide-sm" style="margin-left:4px;font-size:12.5px">見開き</span>';B.spread.title='見開き表示（S）'}
+  if(B.full){B.full.classList.add('ic');B.full.title='全画面（F）'}
+  const sepEl=()=>h('span',{class:'sep'});
+  right.append(B.dir,B.spread,B.full,sepEl(),B.panel,B.bm,aaBtn,toolsBtn,B.ai,moreBtn);
   if(B.help)store.append(B.help);
   grp.replaceChildren(right);
   // close menus when the screen changes
@@ -212,4 +212,36 @@ function cmdkOpen(){
   document.addEventListener('keydown',kf,true);extraKeys.push(kf);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&UIM.open){uiCloseMenu()}});
   KEYS.unshift(['Ctrl+K','操作を名前で検索して実行（例：見開き、赤シート、次の本）']);
+}
+
+/* ---- the page slider bar fades out after a few seconds; a click on the page brings it back ---- */
+const FOOT={t:0};
+function footShow(){
+  if(document.body.dataset.view!=='reader')return;
+  document.body.classList.remove('foothide');clearTimeout(FOOT.t);FOOT.t=setTimeout(footHide,3500);
+}
+function footHide(){
+  const f=$('#foot');
+  if(document.body.dataset.view!=='reader')return;
+  if(f.matches(':hover')||f.contains(document.activeElement)&&document.activeElement.tagName!=='BUTTON'||FOOT.drag){FOOT.t=setTimeout(footHide,1500);return}
+  document.body.classList.add('foothide');
+}
+{
+  document.head.append(h('style',{},`
+body.foothide[data-view=reader]:not(.immersive) #foot{display:none}
+#bar .grp.only-reader .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
+#pgTop{display:none!important}
+`));
+  const seek=$('#seek');
+  seek.addEventListener('pointerdown',()=>{FOOT.drag=true;footShow()});
+  addEventListener('pointerup',()=>{if(FOOT.drag){FOOT.drag=false;footShow()}});
+  seek.addEventListener('input',footShow);
+  $('#foot').addEventListener('mouseenter',footShow);
+  // a click on the page (not a drag) brings the bar back
+  stageHooks.push(st=>st.addEventListener('click',footShow));
+  $$('#stages .stagebox').forEach(st=>st.addEventListener('click',footShow));
+  const oNav=afterNav;afterNav=function(){oNav();const r=App.cur&&App.cur.reader;if(r&&r.doc&&!r.doc._footWired){r.doc._footWired=true;r.doc.addEventListener('click',footShow)}};
+  // the mouse at the very bottom of the window also shows it
+  document.addEventListener('mousemove',e=>{if(e.clientY>innerHeight-36&&document.body.classList.contains('foothide'))footShow()},{passive:true});
+  const sv=showView;showView=function(v){const r=sv.apply(this,arguments);if(v==='reader')footShow();return r};
 }

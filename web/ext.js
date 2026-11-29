@@ -44,20 +44,26 @@ function openExternal(url){
   const a=h('a',{href:url,target:'_blank',rel:'noopener'});document.body.append(a);a.click();a.remove();
 }
 
-async function openNativeImageDir(dir){
+async function openNativeImageDir(dir,startName){
   const list=(await invoke('list_images',{dir})).sort((a,b)=>natSort(a.name,b.name));
   if(!list.length)throw new Error('このフォルダには画像がありません');
   const size=list.reduce((a,f)=>a+f.size,0);
   const entries=list.map(f=>({name:f.name,getBlob:async()=>new Blob([await nativeRead(f.path)],{type:MIME[extOf(f.name)]||''})}));
   App.openingPath=dir;
   return startReader({key:`img:${dir}:${list.length}:${size}`,name:pbase(dir),type:'フォルダ',defaults:{dir:'rtl',spread:innerWidth>=1000&&list.length>1},
-    create:(st,o)=>new PageReader(new ImageSource(entries),st,o)});
+    create:(st,o)=>new PageReader(new ImageSource(entries),st,o)}).then(r=>{
+      // opened by clicking one picture: start at that picture
+      if(startName&&App.cur){const i=list.findIndex(f=>f.name===startName);if(i>=0)App.cur.reader.goto(i)}
+      return r;
+    });
 }
 async function openPath(path,isDir){
   try{
     if(isDir==null){const st=await invoke('stat_path',{path});if(!st.exists)throw new Error('見つかりません: '+path);isDir=st.is_dir}
     if(isDir){busy('読み込み中…');try{await openNativeImageDir(path)}finally{busy(false)}return}
     const ext=extOf(path),name=pbase(path);
+    // a single picture opens its whole folder as one book, at that picture
+    if(IMG_EXTS.has(ext)){busy('読み込み中…');try{await openNativeImageDir(path.replace(/[\\/][^\\/]*$/,''),name)}finally{busy(false)}return}
     if(['pdf','zip','cbz','epub'].includes(ext)){
       busy('読み込み中…');
       try{
