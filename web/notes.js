@@ -292,7 +292,11 @@ body.anmode #stages .stagebox.pages{cursor:default}
   KEYS.push(['M','書き込みモード（付箋・ペン・蛍光ペン・消しゴム）。Ctrl+Z で元に戻す']);
 
   // keep the overlay in step with the page; leave the mode when the book changes
-  const origNav=afterNav;afterNav=function(){origNav();hlHidePop();if(isPagesBook())anRender();else{if(AN.mode)anSetMode(false);hlApply()}};
+  let lastNavKey='';
+  const origNav=afterNav;afterNav=function(){origNav();
+    // a redraw for a new size (e.g. the slider bar coming back) is not a page change: keep any open popup
+    const c=App.cur;const k=c?c.key+'|'+JSON.stringify(c.reader.getPos()):'';if(k!==lastNavKey){lastNavKey=k;hlHidePop()}
+    if(isPagesBook())anRender();else{if(AN.mode)anSetMode(false);hlApply()}};
   const origClose=closeReader;closeReader=function(t){const tb=t||App.cur;if(tb)anFlush(tb.key);if(!t||t===App.cur)hlHidePop&&hlHidePop();if(!t||t===App.cur)anSetMode(false);origClose(t)};
   const origAct=window.onTabActivated;window.onTabActivated=function(){anFlushAll();if(typeof hlHidePop==='function')hlHidePop();if(AN.mode)anSetMode(false);origAct&&origAct.apply(this,arguments)};
   const sv=showView;showView=function(v){if(v!=='reader'&&AN.mode)anSetMode(false);if(v!=='reader')anFlushAll();return sv.apply(this,arguments)};
