@@ -624,6 +624,12 @@ class PdfSource{
 }
 
 /* ========== page reader (PDF / images) ========== */
+// width of a scrollbar on the reading area (measured once)
+let _sbw=null;
+function scrollbarW(){
+  if(_sbw==null){const d=h('div',{class:'stagebox',style:'position:absolute;left:-9999px;top:0;width:100px;height:100px;overflow:scroll;border:0'});document.body.append(d);_sbw=Math.max(0,d.offsetWidth-d.clientWidth);d.remove()}
+  return _sbw;
+}
 class PageReader{
   constructor(src,stage,opts){
     this.kind='pages';this.src=src;this.n=src.count;this.stage=stage;this.opts=opts;this.pos=0;this.tok=0;this.toc=src.tocItems||null;
@@ -654,10 +660,19 @@ class PageReader{
     let infos=await Promise.all(g.map(i=>this.src.info(i).catch(()=>({w:700,h:1000}))));
     if(tok!==this.tok)return;
     if(o.spread){const b=g.join();this.build();g=this.spreads[this.si];if(g.join()!==b)infos=await Promise.all(g.map(i=>this.src.info(i).catch(()=>({w:700,h:1000}))));if(tok!==this.tok)return}
-    const st=this.stage,sw=st.clientWidth-4,sh=st.clientHeight-4;
+    // size from the outer box (scrollbars included), so a scrollbar coming or going never changes the page size
+    const st=this.stage,sbw=scrollbarW(),sw=st.offsetWidth-8,sh=st.offsetHeight-8;
     const as=infos.map(x=>x.w/x.h),sum=as.reduce((a,b)=>a+b,0);
-    let H=o.fit==='width'?sw/sum:o.fit==='height'?sh:Math.min(sh,sw/sum);
-    H=Math.max(40,Math.round(H*o.zoom));
+    const fitH=(w,h)=>o.fit==='width'?w/sum:o.fit==='height'?h:Math.min(h,w/sum);
+    let H=40,ox=false,oy=false;
+    for(let i=0;i<3;i++){
+      const w=sw-(oy?sbw:0),h=sh-(ox?sbw:0);
+      H=Math.max(40,Math.round(fitH(w,h)*o.zoom));
+      const cw=as.reduce((a,x)=>a+Math.round(x*H),0);
+      const nx=ox||cw>w+4,ny=oy||H>h+4; // once an axis needs a scrollbar, keep room for it (no back and forth)
+      if(nx===ox&&ny===oy)break;
+      ox=nx;oy=ny;
+    }
     const els=await Promise.all(g.map((p,k)=>this.src.draw(p,Math.round(as[k]*H),H).catch(err=>h('div',{class:'pg errpg',style:`width:${Math.round(as[k]*H)}px;height:${H}px`},String(err.message||err)))));
     if(tok!==this.tok)return;
     this.box.style.flexDirection=o.dir==='rtl'?'row-reverse':'row';
@@ -1398,7 +1413,8 @@ function wireStage(st){
     if(p.t!=='mouse'&&Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.5&&!(st.scrollWidth>st.clientWidth+2))dx<0?goRight():goLeft();
   });
   let rt=0;
-  new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{const c=App.cur;if(c&&c.stage===st&&st.clientWidth>0)c.reader.relayout()},140)}).observe(st);
+  // watch the outer size only: a scrollbar showing or hiding is not a resize
+  new ResizeObserver(()=>{clearTimeout(rt);rt=setTimeout(()=>{const c=App.cur;if(c&&c.stage===st&&st.clientWidth>0)c.reader.relayout()},140)}).observe(st,{box:'border-box'});
   for(const f of stageHooks)f(st);
 }
 

@@ -73,7 +73,7 @@ async function nbBoundary(step){
   const origAct=window.onTabActivated;window.onTabActivated=function(){NB.armed=null;nbHide();origAct&&origAct.apply(this,arguments)};
   const sv=showView;showView=function(v){if(v!=='reader'){NB.armed=null;nbHide()}return sv.apply(this,arguments)};
   document.head.append(h('style',{},`
-#nbBar{position:absolute;left:50%;bottom:22px;transform:translateX(-50%);z-index:9;background:rgba(24,24,28,.97);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;box-shadow:0 6px 24px #0009;padding:9px 10px 9px 14px;display:flex;align-items:center;gap:12px;font-size:13px;color:#e8e4dc;max-width:calc(100% - 28px)}
+#nbBar{position:absolute;left:50%;bottom:60px;transform:translateX(-50%);z-index:9;background:rgba(24,24,28,.97);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:12px;box-shadow:0 6px 24px #0009;padding:9px 10px 9px 14px;display:flex;align-items:center;gap:12px;font-size:13px;color:#e8e4dc;max-width:calc(100% - 28px)}
 #nbBar .m{white-space:nowrap}
 #nbBar .nbbs{display:flex;flex-direction:column;gap:6px;min-width:0}
 #nbBar .nbb{font-size:12.5px;padding:6px 12px;text-align:left;max-width:min(520px,60vw);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

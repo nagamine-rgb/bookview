@@ -226,7 +226,8 @@ function footHide(){
 }
 {
   document.head.append(h('style',{},`
-body.foothide[data-view=reader]:not(.immersive) #foot{display:none}
+body[data-view=reader]:not(.immersive) #foot{position:absolute;left:0;right:0;bottom:0;background:rgba(26,26,29,.92);transition:opacity .2s}
+body.foothide[data-view=reader]:not(.immersive) #foot{opacity:0;pointer-events:none}
 #bar .grp.only-reader .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
 #pgTop{display:none!important}
 `));
