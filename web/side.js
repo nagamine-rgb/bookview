@@ -1,7 +1,7 @@
 'use strict';
 /* Side panels (see docs/左右パネル案.md)
    left  = getting around: 本棚 / サムネイル / 目次
-   right = your own work:  しおり / メモ / AI   (the AI panel became the right panel) */
+   right = your own work:  しおり / メモ */
 const SIDE={rtab:null,sel:null,selKey:null,open:new Set()};
 const P_=()=>Store.data.prefs;
 
@@ -140,54 +140,59 @@ function renderShelfTab(body){
 }
 
 /* ---------------- right panel ---------------- */
-function setRightTab(t){
-  SIDE.rtab=t;P_().rightTab=t;Store.saveSoon();
-  $$('#ai .rtabs [data-rt]').forEach(b=>b.classList.toggle('on',b.dataset.rt===t));
-  $('#aiPane').hidden=t!=='ai';$('#rbody').hidden=t==='ai';
-  const open=!$('#ai').hidden;
-  $('#b-ai').classList.toggle('on',open&&t==='ai');$('#b-rpanel')&&$('#b-rpanel').classList.toggle('on',open);
-  if(t==='ai'){
-    if(App.cur){fillModelSelect();if(Chat.key!==App.cur.key)chatReset();setScope(aiScope())}
-    setTimeout(()=>{const ta=$('#aiText');ta&&!$('#aiPane').hidden&&ta.focus()},30);
-  }else if(App.cur)renderPanel(t,$('#rbody'));
+const pickRightTab=t=>(t==='bms'||t==='notes')?t:'bms';
+function toggleRightPanel(force){
+  const el=$('#rpanel');const show=force!=null?force:el.hidden;
+  el.hidden=!show;$('#rpanelResize').hidden=!show;
+  $('#b-rpanel')&&$('#b-rpanel').classList.toggle('on',show);
+  if(show){
+    const w=P_().rightWidth||P_().aiWidth;if(w)el.style.width=w+'px';
+    setRightTab(pickRightTab(SIDE.rtab||P_().rightTab));
+  }
 }
-function rightOpen(t){if($('#ai').hidden){toggleAI(true)}setRightTab(t)}
-function rightClose(){toggleAI(false);$('#b-ai').classList.remove('on');$('#b-rpanel')&&$('#b-rpanel').classList.remove('on')}
+function setRightTab(t){
+  t=pickRightTab(t);
+  SIDE.rtab=t;P_().rightTab=t;Store.saveSoon();
+  $$('#rpanel .rtabs [data-rt]').forEach(b=>b.classList.toggle('on',b.dataset.rt===t));
+  $('#b-rpanel')&&$('#b-rpanel').classList.toggle('on',!$('#rpanel').hidden);
+  if(App.cur)renderPanel(t,$('#rbody'));
+}
+function rightOpen(t){if($('#rpanel').hidden){toggleRightPanel(true)}setRightTab(t)}
+function rightClose(){toggleRightPanel(false)}
 function refreshSide(tab){
   if(!App.cur)return;
   if(!$('#panel').hidden&&panelTab===tab)renderPanel();
-  if(!$('#ai').hidden&&SIDE.rtab===tab&&tab!=='ai')renderPanel(tab,$('#rbody'));
+  if(!$('#rpanel').hidden&&SIDE.rtab===tab)renderPanel(tab,$('#rbody'));
 }
-ACTIONS.ai=()=>{if(!$('#ai').hidden&&SIDE.rtab==='ai')rightClose();else rightOpen('ai')};
-ACTIONS.rpanel=()=>{if(!$('#ai').hidden)rightClose();else rightOpen(P_().rightTab||'bms')};
+ACTIONS.rpanel=()=>{if(!$('#rpanel').hidden)rightClose();else rightOpen(pickRightTab(P_().rightTab))};
 {
-  const ai=$('#ai');
-  const x=ai.querySelector('.aihead [data-act=ai]');if(x)x.remove();
-  const pane=h('div',{id:'aiPane'},...ai.children);
-  const rt=h('div',{class:'tabs rtabs'},...[['bms','しおり'],['notes','メモ'],['ai','AI']].map(([t,l])=>h('button',{'data-rt':t,onclick:()=>setRightTab(t)},l)),
+  const rp=$('#rpanel');
+  const rt=h('div',{class:'tabs rtabs'},...[['bms','しおり'],['notes','メモ']].map(([t,l])=>h('button',{'data-rt':t,onclick:()=>setRightTab(t)},l)),
     h('button',{class:'rx',title:'閉じる',onclick:rightClose},'✕'));
-  ai.replaceChildren(rt,pane,h('div',{id:'rbody',hidden:true}));
-  SIDE.rtab=P_().rightTab||'bms';
-  // top bar: a button for the right panel next to AI
-  const btn=h('button',{'data-act':'rpanel',id:'b-rpanel',class:'ic',title:'右パネル（しおり・メモ・AI）',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>'});
-  const aiB=$('#b-ai');aiB.title='AIチャット（A）：右パネルのAIを開く';
+  rp.replaceChildren(rt,h('div',{id:'rbody'}));
+  SIDE.rtab=pickRightTab(P_().rightTab);
+  // right resize handle
+  const rz=$('#rpanelResize');let st=null;
+  rz.addEventListener('pointerdown',e=>{st={x:e.clientX,w:rp.offsetWidth};rz.setPointerCapture(e.pointerId)});
+  rz.addEventListener('pointermove',e=>{if(!st)return;rp.style.width=clamp(st.w-(e.clientX-st.x),200,Math.min(560,innerWidth-360))+'px'});
+  rz.addEventListener('pointerup',()=>{if(!st)return;st=null;P_().rightWidth=rp.offsetWidth;Store.saveSoon()});
   // each panel's button sits right above its panel: left one at the far left, right one at the far right
-  const ur=aiB.parentNode;ur.append(btn);
+  const btn=h('button',{'data-act':'rpanel',id:'b-rpanel',class:'ic',title:'右パネル（しおり・メモ）',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>'});
+  $('#bar .ui-r').append(btn);
   const lb=$('#b-panel');lb.classList.add('ic');lb.classList.add('only-reader');
   $('#bar .brand').before(lb);
   $('#b-panel').title='左パネル（本棚・サムネイル・目次）（T）';
   // keep the right panel's list in step with the book
-  const origAct=window.onTabActivated;window.onTabActivated=function(){origAct&&origAct.apply(this,arguments);if(!$('#ai').hidden&&SIDE.rtab!=='ai')renderPanel(SIDE.rtab,$('#rbody'))};
-  const oSR=startReader;startReader=async function(){const r=await oSR.apply(this,arguments);if(App.cur&&!$('#ai').hidden&&SIDE.rtab!=='ai')renderPanel(SIDE.rtab,$('#rbody'));return r};
+  const origAct=window.onTabActivated;window.onTabActivated=function(){origAct&&origAct.apply(this,arguments);if(!$('#rpanel').hidden)renderPanel(SIDE.rtab,$('#rbody'))};
+  const oSR=startReader;startReader=async function(){const r=await oSR.apply(this,arguments);if(App.cur&&!$('#rpanel').hidden)renderPanel(SIDE.rtab,$('#rbody'));return r};
   document.head.append(h('style',{},`
 #panelResize{width:5px;cursor:col-resize;background:var(--line);flex:none}
 #panelResize:hover{background:var(--accent)}
-#aiPane{display:flex;flex-direction:column;flex:1;min-height:0}
 #rbody{flex:1;overflow:auto;padding:8px}
-#aiPane[hidden],#rbody[hidden],#panelResize[hidden]{display:none!important}
-#ai .rtabs{display:flex;gap:2px;padding:6px;border-bottom:1px solid var(--line)}
-#ai .rtabs button{flex:1;justify-content:center;font-size:13px}
-#ai .rtabs button.rx{flex:none;padding:4px 9px}
+#rbody[hidden],#panelResize[hidden],#rpanelResize[hidden]{display:none!important}
+#rpanel .rtabs{display:flex;gap:2px;padding:6px;border-bottom:1px solid var(--line)}
+#rpanel .rtabs button{flex:1;justify-content:center;font-size:13px}
+#rpanel .rtabs button.rx{flex:none;padding:4px 9px}
 #pbody:has(.explorer){padding:0;overflow:hidden;display:flex;flex-direction:column}
 .explorer{display:flex;flex-direction:column;flex:1;min-height:0}
 .extools{display:flex;gap:4px;padding:8px 8px 6px;align-items:center}
@@ -216,8 +221,8 @@ ACTIONS.rpanel=()=>{if(!$('#ai').hidden)rightClose();else rightOpen(P_().rightTa
 .exfoot button:disabled{opacity:.35}
 @media (max-width:1000px){
   #panel{position:absolute;left:0;top:0;bottom:0;z-index:15;box-shadow:8px 0 24px #0008}
-  #ai{position:absolute;right:0;top:0;bottom:0;z-index:16;box-shadow:-8px 0 24px #0008}
-  #aiResize,#panelResize{display:none!important}
+  #rpanel{position:absolute;right:0;top:0;bottom:0;z-index:16;box-shadow:-8px 0 24px #0008}
+  #rpanelResize,#panelResize{display:none!important}
 }
 `));
 }
@@ -227,7 +232,7 @@ CMDS.push(
   {g:'読む',l:'本棚（左パネル）',f:()=>{panelTab='shelf';P_().leftTab='shelf';togglePanel(true)},w:inReader,al:'ほんだな フォルダ エクスプローラー'},
   {g:'読む',l:'しおりの一覧（右パネル）',f:()=>rightOpen('bms'),w:inReader,al:'ブックマーク'},
   {g:'読む',l:'メモの一覧（右パネル）',f:()=>rightOpen('notes'),w:inReader,al:'付箋 マーカー 赤シート 書き込み'},
-  {g:'読む',l:'右パネル（しおり・メモ・AI）',f:()=>ACTIONS.rpanel(),w:inReader,al:'サイドバー'});
+  {g:'読む',l:'右パネル（しおり・メモ）',f:()=>ACTIONS.rpanel(),w:inReader,al:'サイドバー'});
 {const c=CMDS.find(x=>x.a==='panel');if(c){c.l='左パネル（本棚・サムネイル・目次）';c.al='もくじ サムネイル パネル サイドバー'}}
 
 /* ---------------- edge handles: open / close a panel from the side of the screen ---------------- */
@@ -241,7 +246,7 @@ CMDS.push(
   const hideH=(el,now)=>{clearTimeout(T[el.id]);if(now){el.classList.remove('show');return}T[el.id]=setTimeout(()=>{if(!el.matches(':hover'))el.classList.remove('show')},350)};
   const place=(el,x,y,rr,open,side)=>{
     el.innerHTML=chev(side==='l'?(open?-1:1):(open?1:-1));
-    el.title=side==='l'?(open?'左パネルを閉じる（T）':'左パネルを開く（T）'):(open?'右パネルを閉じる':'右パネルを開く（しおり・メモ・AI）');
+    el.title=side==='l'?(open?'左パネルを閉じる（T）':'左パネルを開く（T）'):(open?'右パネルを閉じる':'右パネルを開く（しおり・メモ）');
     const top=clamp(y-rr.top-28,8,rr.height-64);
     el.style.top=top+'px';
     if(side==='l')el.style.left=(x-rr.left)+'px';else el.style.left=(x-rr.left-el.offsetWidth)+'px';
@@ -251,12 +256,12 @@ CMDS.push(
     if(document.body.dataset.view!=='reader'||!App.cur||e.buttons)return;
     const rd=$('#reader'),rr=rd.getBoundingClientRect();
     if(e.clientY<rr.top||e.clientY>rr.bottom){hideH(L);hideH(R);return}
-    const pOpen=!$('#panel').hidden,aOpen=!$('#ai').hidden;
+    const pOpen=!$('#panel').hidden,rOpen=!$('#rpanel').hidden;
     const lx=pOpen?$('#panel').getBoundingClientRect().right+($('#panelResize').hidden?0:5):rr.left;
-    const rx=aOpen?$('#ai').getBoundingClientRect().left-($('#aiResize').hidden?0:5):rr.right;
+    const rx=rOpen?$('#rpanel').getBoundingClientRect().left-($('#rpanelResize').hidden?0:5):rr.right;
     const near=pOpen?22:16;
     if(e.target===L||(e.clientX>=lx-(pOpen?8:0)&&e.clientX<=lx+near))place(L,lx,e.clientY,rr,pOpen,'l');else hideH(L);
-    if(e.target===R||(e.clientX<=rx+(aOpen?8:0)&&e.clientX>=rx-near))place(R,rx,e.clientY,rr,aOpen,'r');else hideH(R);
+    if(e.target===R||(e.clientX<=rx+(rOpen?8:0)&&e.clientX>=rx-near))place(R,rx,e.clientY,rr,rOpen,'r');else hideH(R);
   },{passive:true});
   $('#reader').addEventListener('mouseleave',()=>{hideH(L);hideH(R)});
   document.head.append(h('style',{},`

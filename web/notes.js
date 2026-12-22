@@ -272,7 +272,7 @@ body.anmode #stages .stagebox.pages{cursor:default}
     h('button',{title:'書き込みモードを終える（M / Esc）',onclick:()=>anSetMode(false)},'完了'));
   $('#reader').append(bar);makeFloatDraggable(bar,'notes');
   const btn=h('button',{'data-act':'notes',id:'b-note',title:'書き込み（M）：付箋・手書きのメモ（EPUB・テキストは文字を選んでマーカー）',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/><path d="M14 20h6"/></svg>'});
-  ($('#b-ss')||$('#b-tts')||$('#b-bm')).before(btn);
+  ($('#b-ss')||$('#b-bm')).before(btn);
   anBtnState();
 
   const kf=e=>{
@@ -444,7 +444,6 @@ function hlSelPop(c,si){
     h('div',{class:'hlrow'},
       h('button',{title:'マーカーを引いてメモを書く',onclick:()=>{const hl=hlCreate(c,si,col);if(!hl)return;const m=c.reader.doc.querySelector(`mark[data-id="${hl.id}"]`);hlMarkPop(c,hl,m?m.getBoundingClientRect():si.rect,true)}},'メモ'),
       typeof hideCreateSel==='function'?h('button',{class:'hidebtn',title:'選んだ文字を赤シートで隠します（暗記モードでクリックしてめくる）',onclick:()=>{hideCreateSel(c,si);hlHidePop()}},'隠す'):null,
-      window.ttsSpeak?h('button',{title:'選んだ文字を読み上げます',onclick:()=>{hlHidePop();ttsSpeak(si.q,'選択した文字','sel')}},'読み上げ'):null,
       h('button',{onclick:()=>{navigator.clipboard.writeText(si.q).then(()=>toast('コピーしました'),()=>toast('コピーできませんでした'));hlHidePop()}},'コピー')));
   hlPlace(pop,si.rect);
 }
@@ -460,12 +459,12 @@ function hlMarkPop(c,hl,rect,focus){
     h('div',{class:'hlq'},hl.q.length>80?hl.q.slice(0,80)+'…':hl.q),
     h('div',{class:'hlrow'},hlSwatches(hl.c|0,i=>{if(i===hl.c)return;anPush(k,'c'+ci);hl.c=i;anCfg().hlc=i;anSaveSoon(k);Store.saveSoon();hlApply(true);pop.querySelectorAll('.hlsw .sw').forEach((b,j)=>b.classList.toggle('on',j===i));before=snapPage(AN.data.get(k),'c'+ci);anPanelRefresh()}),
       h('span',{style:'flex:1'}),
-      window.ttsSpeak?h('button',{title:'この部分を読み上げます',onclick:()=>ttsSpeak(hl.q,'マーカーの文','sel')},'読み上げ'):null,
       h('button',{class:'del',title:'マーカーとメモを削除（Ctrl+Z で戻せます）',onclick:()=>{const list=hlList(k,ci)||[];const i=list.indexOf(hl);if(i<0)return;ta.removeEventListener('blur',saveNote);anPush(k,'c'+ci);list.splice(i,1);anSaveSoon(k);hlHidePop();hlApply(true);anPanelRefresh();toast('マーカーを削除しました（Ctrl+Z で元に戻せます）',2000)}},'削除')),
     ta,h('div',{class:'hlhint'},'外をクリックすると保存されます'));
   hlPlace(pop,rect);
   if(focus||hl.note)requestAnimationFrame(()=>{if(focus)ta.focus()});
 }
+function chapterList(r){return r.chap.map((ch,i)=>{const t=r.flat.find(x=>x.ci===i);return t?t.label:`第${i+1}部分`})}
 function hlPanel(c,body){
   const d=AN.data.get(c.key);
   if(!d){body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));anLoad(c.key).then(()=>anPanelRefresh());return}
@@ -514,5 +513,5 @@ async function hlJump(c,ci,id){
 `));
   document.addEventListener('mousedown',e=>{const p=$('#hlPop');if(!p.hidden&&!p.contains(e.target))hlHidePop()},true);
   document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('#hlPop').hidden){hlHidePop()}});
-  KEYS.push(['文字を選ぶ','（EPUB・テキスト）マーカー・メモ・読み上げ・コピー。マーカーをクリックで色の変更・メモ・削除']);
+  KEYS.push(['文字を選ぶ','（EPUB・テキスト）マーカー・メモ・コピー。マーカーをクリックで色の変更・メモ・削除']);
 }

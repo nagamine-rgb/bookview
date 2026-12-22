@@ -10,15 +10,13 @@ const SS_IC={
 };
 function ssWaiting(){
   if(!$('#modal').hidden||document.body.dataset.view!=='reader'||!App.cur)return true;
-  if(typeof TTS!=='undefined'&&(TTS.state==='playing'||TTS.state==='loading'))return 'tts';
   return false;
 }
 function ssRender(){
   const b=$('#ssPlay');if(!b)return;
   const run=SS.on&&!SS.paused;if(b.dataset.st!==String(run)){b.dataset.st=String(run);b.innerHTML=run?SS_IC.pause:SS_IC.play;b.title=run?'一時停止（P）':'開始・再開（P）'}
   $('#b-ss').classList.toggle('on',SS.on);
-  const w=ssWaiting();
-  $('#ssLeft').textContent=!SS.on?'停止中':SS.paused?'一時停止中':w==='tts'?'読み上げ待ち':`次まで ${Math.ceil(SS.left)}秒`;
+  $('#ssLeft').textContent=!SS.on?'停止中':SS.paused?'一時停止中':`次まで ${Math.ceil(SS.left)}秒`;
   $('#ssProg').style.width=SS.on?`${100-100*SS.left/ssSec()}%`:'0%';
 }
 function ssReset(){SS.left=ssSec();ssRender()}
@@ -79,7 +77,7 @@ body.immersive #ssBar{opacity:.35}body.immersive #ssBar:hover{opacity:1}
     h('div',{class:'bar'},h('div',{id:'ssProg'})));
   $('#reader').append(bar);makeFloatDraggable(bar,'slide');
   const btn=h('button',{'data-act':'slideshow',id:'b-ss',title:'自動でページを進める（P）',html:SS_IC.show});
-  ($('#b-tts')||$('#b-bm')).before(btn);
+  $('#b-bm').before(btn);
   ssRender();
 
   {const kf=e=>{

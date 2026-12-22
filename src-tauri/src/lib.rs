@@ -548,79 +548,6 @@ fn thumbs_clear(app: AppHandle, prefix: String) -> Result<u32, String> {
 }
 
 
-/* ---------- Gemini Files API upload (done here to avoid browser limits on large files) ---------- */
-fn pct_decode(s: &str) -> String {
-    let b = s.as_bytes();
-    let mut out = Vec::with_capacity(b.len());
-    let mut i = 0;
-    while i < b.len() {
-        if b[i] == b'%' && i + 3 <= b.len() {
-            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
-                out.push(v);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(b[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
-async fn upload(key: &str, mime: &str, name: &str, bytes: Vec<u8>) -> Result<serde_json::Value, String> {
-    let es = |e: reqwest::Error| e.to_string();
-    let client = reqwest::Client::new();
-    let start = client.post("https://generativelanguage.googleapis.com/upload/v1beta/files")
-        .header("x-goog-api-key", key)
-        .header("X-Goog-Upload-Protocol", "resumable").header("X-Goog-Upload-Command", "start")
-        .header("X-Goog-Upload-Header-Content-Length", bytes.len().to_string())
-        .header("X-Goog-Upload-Header-Content-Type", mime)
-        .json(&serde_json::json!({"file": {"display_name": name}})).send().await.map_err(es)?;
-    if !start.status().is_success() { let st = start.status(); return Err(format!("{} {}", st.as_u16(), start.text().await.unwrap_or_default())); }
-    let url = start.headers().get("x-goog-upload-url").and_then(|v| v.to_str().ok()).ok_or("no upload url")?.to_string();
-    let len = bytes.len();
-    let up = client.post(&url).header("Content-Length", len.to_string()).header("X-Goog-Upload-Offset", "0")
-        .header("X-Goog-Upload-Command", "upload, finalize").body(bytes).send().await.map_err(es)?;
-    if !up.status().is_success() { let st = up.status(); return Err(format!("{} {}", st.as_u16(), up.text().await.unwrap_or_default())); }
-    let j: serde_json::Value = up.json().await.map_err(es)?;
-    let mut file = j["file"].clone();
-    let fname = file["name"].as_str().unwrap_or("").to_string();
-    for _ in 0..150 {
-        let state = file["state"].as_str().unwrap_or("ACTIVE");
-        if state == "ACTIVE" { break; }
-        if state == "FAILED" { return Err("Google側でファイルの処理に失敗しました".into()); }
-        tokio::time::sleep(std::time::Duration::from_secs(2)).await;
-        let r = client.get(format!("https://generativelanguage.googleapis.com/v1beta/{fname}")).header("x-goog-api-key", key).send().await.map_err(es)?;
-        file = r.json().await.map_err(es)?;
-    }
-    Ok(file)
-}
-
-#[tauri::command]
-async fn gemini_upload(request: tauri::ipc::Request<'_>) -> Result<serde_json::Value, String> {
-    let h = request.headers();
-    let get = |k: &str| h.get(k).and_then(|v| v.to_str().ok()).map(|s| s.to_string());
-    let key = get("x-key").ok_or("APIキーがありません")?;
-    let mime = get("x-mime").unwrap_or_else(|| "application/pdf".into());
-    let name = get("x-name").map(|s| pct_decode(&s)).unwrap_or_else(|| "book".into());
-    let path = get("x-path").map(|s| pct_decode(&s));
-    let body = match request.body() {
-        tauri::ipc::InvokeBody::Raw(b) => b.clone(),
-        _ => Vec::new(),
-    };
-    let bytes = match path {
-        Some(p) => tauri::async_runtime::spawn_blocking(move || fs::read(p))
-            .await
-            .map_err(|e| e.to_string())?
-            .map_err(|e| format!("ファイルを読めません: {e}"))?,
-        None => body,
-    };
-    if bytes.is_empty() {
-        return Err("送るデータがありません".into());
-    }
-    upload(&key, &mime, &name, bytes).await
-}
-
 #[tauri::command]
 fn thumb_del(app: AppHandle, key: String) -> Result<(), String> {
     let p = thumb_path(&app, &key)?;
@@ -726,7 +653,6 @@ pub fn run() {
             thumb_get,
             thumb_put,
             thumb_del,
-            gemini_upload,
             thumbs_clear,
             note_get,
             list_dir,

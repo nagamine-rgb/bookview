@@ -234,32 +234,23 @@ ACTIONS.settings=()=>{
   const act=(label,fn,cls)=>h('button',{class:cls||null,onclick:()=>{closeModal(null);setTimeout(fn,0)}},label);
   const nBooks=Object.values(Store.data.books).filter(m=>m.t).length;
   const body=h('div',{},
-    row('AI（Gemini）','APIキー・モデル・本文の保存（キャッシュ）の設定',act('AIの設定を開く',()=>ACTIONS.aiSettings())),
     row('読んだ本の履歴を消去',`「続きを読む」「読書の記録」と読んだ位置を消します（今 ${nBooks}冊）。しおりを残すか選べます`,act('履歴を消去…',()=>ACTIONS.clearHistory())),
-    row('データのバックアップ','読書記録・しおり・設定をテキストとしてコピーします（APIキーは含みません）',act('データをコピー',()=>exportData())),
+    row('データのバックアップ','読書記録・しおり・設定をテキストとしてコピーします',act('データをコピー',()=>exportData())),
     row('データの復元','コピーしておいたテキストから読書記録・しおりを戻します',act('データを復元…',()=>importData())),
     h('details',{class:'danger-zone'},h('summary',{},'詳細設定（初期化）'),
-      row('すべてを初期状態に戻す','本棚の登録、読書記録、しおりとフォルダ、AIの設定を全部消して、インストール直後の状態にします。本のファイル自体は消えません',act('初期化…',()=>ACTIONS.resetAll(),'danger'))));
+      row('すべてを初期状態に戻す','本棚の登録、読書記録、しおりとフォルダを全部消して、インストール直後の状態にします。本のファイル自体は消えません',act('初期化…',()=>ACTIONS.resetAll(),'danger'))));
   modal({title:'設定',body,wide:true,buttons:[{label:'閉じる',value:null}]});
 };
 exportData=async function(){
   const d=JSON.parse(JSON.stringify(Store.data));
-  if(d.prefs&&d.prefs.ai){delete d.prefs.ai.key}
-  for(const m of Object.values(d.books)){delete m.thumb;if(m.ai)delete m.ai.cache}
+  if(d.prefs){delete d.prefs.ai;delete d.prefs.tts}
+  for(const m of Object.values(d.books)){delete m.thumb;delete m.ai}
   const txt=JSON.stringify(d);
   try{await navigator.clipboard.writeText(txt);toast('読書記録・しおり・設定をコピーしました。メモ帳などに貼り付けて保存してください',4000)}
   catch(e){const ta=h('textarea',{rows:8,readonly:true});ta.value=txt;modal({title:'データ',body:h('div',{class:'form'},h('div',{class:'hint'},'下のテキストをすべて選んでコピーし、保存してください。'),ta),wide:true})}
 };
-async function dropGeminiCache(m){
-  if(!m||!m.ai)return;const c=m.ai.cache,fl=m.ai.files,rc=m.ai.rangeCache;m.ai.cache=null;m.ai.files=null;m.ai.rangeCache=null;
-  const key=Store.data.prefs.ai&&Store.data.prefs.ai.key;if(!key)return;
-  if(c&&c.expire>Date.now())try{await Gemini.deleteCache(key,c.name)}catch(e){}
-  if(rc&&rc.expire>Date.now())try{await Gemini.deleteCache(key,rc.name)}catch(e){}
-  if(fl&&fl.exp>Date.now())for(const f of fl.parts)await Gemini.deleteFile(key,f.name);
-}
 function forgetOpenBook(){
   closeAllTabs();
-  if(typeof chatReset==='function'){Chat.msgs=[];Chat.key=null;Chat.bookSent=false}
   bookThumbs.clear();thumbCache.clear();
 }
 ACTIONS.clearHistory=async()=>{
@@ -268,7 +259,7 @@ ACTIONS.clearHistory=async()=>{
   const keepBm=h('input',{type:'checkbox'});keepBm.checked=true;
   const body=h('div',{class:'mbody'},
     h('div',{},`次の記録を消します（${nRead}冊）。`),
-    h('ul',{class:'setlist'},h('li',{},'ホームの「続きを読む」と「読書の記録」'),h('li',{},'本ごとの読んだ位置・進み具合・表紙の控え'),h('li',{},'本棚の「最近読んだ順」の並びと読了の帯'),h('li',{},'AIとの会話と、Googleに保存した本文')),
+    h('ul',{class:'setlist'},h('li',{},'ホームの「続きを読む」と「読書の記録」'),h('li',{},'本ごとの読んだ位置・進み具合・表紙の控え'),h('li',{},'本棚の「最近読んだ順」の並びと読了の帯')),
     nMarks?h('label',{class:'chk',style:'margin-top:10px'},keepBm,` しおり（${nMarks}件）は残す`):null,
     h('div',{class:'hint',style:'margin-top:8px'},'本のファイル、本棚に登録したフォルダ、設定は消えません。この操作は元に戻せません。'));
   const ok=await modal({title:'読んだ本の履歴を消去',body,buttons:[{label:'キャンセル',value:null},{label:'消去する',danger:true,value:true}]});
@@ -276,7 +267,6 @@ ACTIONS.clearHistory=async()=>{
   forgetOpenBook();
   const keep=nMarks&&keepBm.checked;
   for(const[k,m]of all){
-    await dropGeminiCache(m);
     if(isNative)invoke('thumb_del',{key:'bk'+fnv(k)}).catch(()=>{});
     if(keep&&m.bookmarks&&m.bookmarks.length){
       Store.data.books[k]={name:m.name,type:m.type,bookmarks:m.bookmarks,opts:m.opts||{},path:m.path};
@@ -290,7 +280,7 @@ ACTIONS.resetAll=async()=>{
   const inp=h('input',{type:'text',placeholder:'ここに「初期化」と入力',autocomplete:'off'});
   const body=h('div',{class:'mbody'},
     h('div',{},'次のものをすべて消して、インストール直後の状態に戻します。'),
-    h('ul',{class:'setlist'},h('li',{},'本棚に登録したフォルダと、表紙の控え'),h('li',{},'読書記録・読んだ位置'),h('li',{},'しおりとしおりのフォルダ'),h('li',{},'本に書き込んだ付箋と手書きのメモ'),h('li',{},'AIの設定（APIキーを含む）と、Googleに保存した本文'),h('li',{},'表示の設定（文字サイズ・背景色・表紙サイズなど）')),
+    h('ul',{class:'setlist'},h('li',{},'本棚に登録したフォルダと、表紙の控え'),h('li',{},'読書記録・読んだ位置'),h('li',{},'しおりとしおりのフォルダ'),h('li',{},'本に書き込んだ付箋と手書きのメモ'),h('li',{},'表示の設定（文字サイズ・背景色・表紙サイズなど）')),
     h('div',{class:'hint',style:'margin:8px 0'},'本のファイル自体は消えません。この操作は元に戻せません。必要なら先に「データをコピー」で控えを取ってください。'),
     h('label',{style:'display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)'},'確認のため「初期化」と入力してください',inp));
   const p=modal({title:'すべてを初期状態に戻す',body,buttons:[{label:'キャンセル',value:null},{label:'初期化する',danger:true,value:()=>inp.value.trim()==='初期化'?true:(toast('「初期化」と入力してください'),false)}]});
@@ -299,7 +289,6 @@ ACTIONS.resetAll=async()=>{
   busy('初期化しています…');
   try{
     forgetOpenBook();
-    for(const m of Object.values(Store.data.books))await dropGeminiCache(m);
     if(isNative)await invoke('thumbs_clear',{prefix:''}).catch(()=>{});
     if(isNative)await invoke('notes_clear').catch(()=>{});else try{for(const k of Object.keys(localStorage))if(k.startsWith('bv-notes-'))localStorage.removeItem(k)}catch(e){}
     if(typeof AN!=='undefined'){AN.data.clear();AN.undo.clear();AN.redo.clear();for(const t of AN.saveT.values())clearTimeout(t);AN.saveT.clear()}
@@ -310,6 +299,29 @@ ACTIONS.resetAll=async()=>{
   }finally{busy(false)}
   location.reload();
 };
+
+/* remember a small cover for the home screen */
+async function makeBookThumb(c){
+  const r=c.reader;let src=null;
+  if(r.kind==='pages')src=await r.src.thumb(0,110);
+  else if(r.ep.isText)src=textCover(c.name,r.ep.author);
+  else if(r.ep.zip){const z=await epubCoverEntry(r.ep.zip);if(z)src=new Blob([await z.async('arraybuffer')],{type:MIME[extOf(z.name)]||''})}
+  if(!src)src=textCover(c.name);
+  const blob=await toThumb(src,120);if(!blob)return;
+  const b64=await blobB64(blob);
+  if(isNative){await invoke('thumb_put',{key:'bk'+fnv(c.key),b64});c.meta.hasThumb=true;bookThumbs.set(c.key,Promise.resolve(URL.createObjectURL(blob)))}
+  else c.meta.thumb='data:image/jpeg;base64,'+b64;
+  Store.saveSoon();
+}
+{
+  const orig=startReader;
+  startReader=async function(o){
+    const r=await orig(o);
+    const c=App.cur;
+    if(c&&!c.meta.thumb&&!c.meta.hasThumb)makeBookThumb(c).catch(()=>{});
+    return r;
+  };
+}
 
 /* ========== boot ========== */
 (async()=>{

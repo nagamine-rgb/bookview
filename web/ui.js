@@ -84,7 +84,7 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
   const q=s=>grp.querySelector(s);
   const B={dir:$('#b-dir'),spread:$('#b-spread'),cover:$('#b-cover'),fit:$('#b-fit'),zoomOut:q('[data-act=zoomOut]'),zoomIn:q('[data-act=zoomIn]'),
     wm:$('#b-wm'),fontDown:q('[data-act=fontDown]'),fontUp:q('[data-act=fontUp]'),theme:$('#b-theme'),pn:$('#b-pn'),full:q('[data-act=full]'),help:q('[data-act=help]'),
-    bm:$('#b-bm'),panel:$('#b-panel'),ai:$('#b-ai'),note:$('#b-note'),study:$('#b-study'),ss:$('#b-ss'),tts:$('#b-tts')};
+    bm:$('#b-bm'),panel:$('#b-panel'),note:$('#b-note'),study:$('#b-study'),ss:$('#b-ss')};
   const right=h('div',{class:'ui-r'});
 
   // Aa 表示
@@ -108,8 +108,8 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
   const oRT=refreshToolbar;refreshToolbar=function(){oRT.apply(this,arguments);syncAa()};
 
   // 道具
-  const toolsBtn=h('button',{class:'ui-txt ui-tools',title:'道具（書き込み・暗記・読み上げ・自動送り）'},'道具 ▾');
-  const TOOLS=[[B.note,'書き込み','付箋・ペン・マーカー（EPUBは文字を選ぶ）','M'],[B.study,'暗記モード','赤シートで隠して1つずつめくる','H'],[B.tts,'読み上げ','Geminiの声で読む','R'],[B.ss,'自動送り','秒数を決めてページを進める','P']].filter(t=>t[0]);
+  const toolsBtn=h('button',{class:'ui-txt ui-tools',title:'道具（書き込み・暗記・自動送り）'},'道具 ▾');
+  const TOOLS=[[B.note,'書き込み','付箋・ペン・マーカー（EPUBは文字を選ぶ）','M'],[B.study,'暗記モード','赤シートで隠して1つずつめくる','H'],[B.ss,'自動送り','秒数を決めてページを進める','P']].filter(t=>t[0]);
   const trows=TOOLS.map(([b,t,d,k])=>{const r=mi(b.innerHTML,t,d,k,()=>b.click());r._b=b;return r});
   const tp=h('div',{},h('div',{class:'mh'},'道具'),...trows);
   const syncTools=()=>{let any=false;for(const r of trows){const on=r._b.classList.contains('on');r.classList.toggle('on',on);any=any||on}toolsBtn.classList.toggle('on',any)};
@@ -123,15 +123,15 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
     mi('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>','操作を検索','名前を打って機能を実行','Ctrl+K',()=>cmdkOpen()),
     mi('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9 10h1M12 10h1M15 10h1M18 10h0M7 14h10"/></svg>','操作方法','キーボードの一覧','?',()=>ACTIONS.help()),
     h('hr'),
-    mi(svg('gear'),'設定','AI・データ・履歴の消去',null,()=>ACTIONS.settings())));
+    mi(svg('gear'),'設定','データ・履歴の消去',null,()=>ACTIONS.settings())));
 
   // rebuild the right group in priority order; everything else goes to the menus
-  for(const b of[B.bm,B.panel,B.ai])b&&b.classList.add('ic');
+  for(const b of[B.bm,B.panel])b&&b.classList.add('ic');
   // the four used most stay on the bar: reading direction, spread, full screen, bookmark
   if(B.spread){B.spread.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5z"/><path d="M12 6v13"/></svg><span class="hide-sm" style="margin-left:4px;font-size:12.5px">見開き</span>';B.spread.title='見開き表示（S）'}
   if(B.full){B.full.classList.add('ic');B.full.title='全画面（F）'}
   const sepEl=()=>h('span',{class:'sep'});
-  right.append(B.dir,B.spread,B.full,sepEl(),B.panel,B.bm,aaBtn,toolsBtn,B.ai,moreBtn);
+  right.append(B.dir,B.spread,B.full,sepEl(),B.panel,B.bm,aaBtn,toolsBtn,moreBtn);
   if(B.help)store.append(B.help);
   grp.replaceChildren(right);
   // close menus when the screen changes
@@ -158,7 +158,6 @@ const CMDS=[
   {g:'表示',l:'全画面',k:'F',a:'full',w:inReader,al:'フルスクリーン'},
   {g:'道具',l:'書き込み（付箋・ペン・マーカー）',k:'M',a:'notes',w:inReader,al:'メモ ふせん ペン 蛍光ペン マーカー 手書き'},
   {g:'道具',l:'暗記モード（赤シート）',k:'H',a:'study',w:inReader,al:'あかシート 隠す かくす あんき 勉強'},
-  {g:'道具',l:'読み上げ',k:'R',a:'tts',w:inReader,al:'音声 おんせい よみあげ tts 声'},
   {g:'道具',l:'自動送り（スライドショー）',k:'P',a:'slideshow',w:inReader,al:'じどう スライド'},
   {g:'読む',l:'しおりを追加・編集',k:'B',a:'bm',w:inReader,al:'ブックマーク'},
   {g:'読む',l:'目次・サムネイル・メモの一覧',k:'T',a:'panel',w:inReader,al:'もくじ パネル サイドバー'},
@@ -166,14 +165,13 @@ const CMDS=[
   {g:'読む',l:'次の本を開く',f:async()=>{const c=App.cur;const t=await siblingBook(c,1);t?openSibling(c,t):toast('このフォルダには次の本がありません',2500)},w:inReader,al:'つぎ 次の巻 続き'},
   {g:'読む',l:'前の本を開く',f:async()=>{const c=App.cur;const t=await siblingBook(c,-1);t?openSibling(c,t):toast('このフォルダには前の本がありません',2500)},w:inReader,al:'まえ 前の巻'},
   {g:'読む',l:'本棚でこの本の場所を表示',f:()=>{const p=App.cur.meta.path;if(p&&shelfLoc(p))revealInShelf(p);else toast('この本のフォルダは本棚に登録されていません（サイドパネルから追加できます）',3500)},w:()=>inReader()&&isNative,al:'フォルダ 場所'},
-  {g:'読む',l:'AIチャット',k:'A',a:'ai',w:inReader,al:'gemini 質問 要約 翻訳'},
   {g:'読む',l:'このタブを閉じる',f:()=>closeTabUI(App.cur),w:inReader,al:'とじる'},
   {g:'開く',l:'ファイルを開く',a:'open',al:'pdf epub zip ひらく'},
   {g:'開く',l:'フォルダを開く',a:'folder',al:'画像 ひらく'},
   {g:'移動',l:'ホーム',a:'goHome',al:'はじめ'},
   {g:'移動',l:'本棚',a:'goShelf',al:'ほんだな ライブラリ'},
   {g:'移動',l:'しおりの一覧',a:'goBms',al:'ブックマーク'},
-  {g:'その他',l:'設定（AI・データ・履歴の消去）',a:'settings',al:'せってい apiキー'},
+  {g:'その他',l:'設定（データ・履歴の消去）',a:'settings',al:'せってい 初期化 バックアップ'},
   {g:'その他',l:'読書の履歴を消す',a:'clearHistory',al:'りれき'},
   {g:'その他',l:'操作方法（キーの一覧）',a:'help',al:'ヘルプ ショートカット'},
 ];
@@ -181,7 +179,7 @@ function cmdkOpen(){
   if($('.cmdk-ov'))return;
   uiCloseMenu();
   const prevFocus=document.activeElement;
-  const inp=h('input',{type:'text',placeholder:'操作を検索（例：見開き、赤シート、読み上げ、次の本）','aria-label':'操作を検索'});
+  const inp=h('input',{type:'text',placeholder:'操作を検索（例：見開き、赤シート、次の本）','aria-label':'操作を検索'});
   const list=h('div',{class:'cl',role:'listbox'});
   const ov=h('div',{class:'cmdk-ov'},h('div',{class:'cmdk'},inp,list,h('div',{class:'ft'},'↑↓ で選ぶ・Enter で実行・Esc で閉じる')));
   let items=[],sel=0;

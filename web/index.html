@@ -160,58 +160,13 @@ select.sel{font:inherit;color:var(--text);background:#131316;border:1px solid va
 body:not([data-view=home]) .only-home{display:none!important}
 body.hasShelf #drop{padding:14px 16px;display:flex;align-items:center;gap:14px;text-align:left}
 body.hasShelf #drop h1{font-size:15px;margin:0}body.hasShelf #drop p,body.hasShelf #drop .fmt{display:none}body.hasShelf #drop .btns{margin-left:auto}body.hasShelf #drop .btns button{padding:6px 12px}
-/* AI panel */
-#aiResize{width:5px;cursor:col-resize;background:var(--line);flex:none}
-#aiResize:hover{background:var(--accent)}
-#ai{width:380px;flex:none;background:var(--panel);display:flex;flex-direction:column;min-height:0}
-.aihead{display:flex;gap:4px;padding:6px;border-bottom:1px solid var(--line);align-items:center}
-.aihead select{flex:1;min-width:0;padding:5px 7px;font-size:12px}
-.aiscope{display:flex;gap:2px;align-items:center;padding:6px 8px 0;font-size:12px;color:var(--muted)}
-.aiscope span{margin-right:4px}
-.aiscope button{font-size:12px;padding:3px 8px;border-color:var(--line)}
-.aiquick{display:flex;flex-wrap:wrap;gap:4px;padding:6px 8px;border-bottom:1px solid var(--line)}
-.aiquick button{font-size:12px;padding:3px 8px;border-color:var(--line);color:#d6d2c9}
-#aiLog{flex:1;overflow:auto;padding:10px;display:flex;flex-direction:column;gap:10px}
-.msg{border-radius:10px;padding:8px 11px;font-size:13px;line-height:1.7;word-break:break-word}
-.msg.u{background:#2a2620;align-self:flex-end;max-width:92%;white-space:pre-wrap}
-.msg.a{background:#18181c;border:1px solid var(--line)}
-.msg.err{border-color:#6b3530;color:#f0b0a8}
-.msg .chip{display:inline-block;font-size:11px;color:var(--accent);background:#1a1712;border:1px solid #4a3c22;border-radius:5px;padding:0 6px;margin-bottom:4px;white-space:nowrap}
-.msg .meta{font-size:11px;color:var(--muted);margin-top:4px;display:flex;gap:8px;align-items:center}
-.msg .meta button{font-size:11px;padding:0 6px;color:var(--muted)}
-.msg p{margin:0 0 .6em}.msg p:last-child{margin-bottom:0}
-.msg ul,.msg ol{margin:.2em 0 .6em;padding-left:1.4em}
-.msg h3,.msg h4{margin:.6em 0 .3em;font-size:14px}
-.msg code{background:#26262c;border-radius:4px;padding:0 4px;font-size:12px}
-.msg pre{background:#111114;border-radius:7px;padding:8px;overflow:auto;white-space:pre}
-.aiprev{font-size:11.5px;color:#cdbb98;background:#1a1712;border-top:1px solid var(--line);padding:6px 10px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;line-height:1.5}
-.aiprev .warn{color:#f0a49a}
-.aidiv{font-size:11px;color:var(--muted);text-align:center;border-bottom:1px dashed var(--line);padding-bottom:6px}
-.aihead button{font-size:12px}
-.aiprev .cached{color:#8fd08a;font-weight:600}
-.airange{display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 8px 0;font-size:12px;color:var(--muted)}
-.airange input{width:64px;padding:4px 6px;font-size:12px}
-.airange select{width:auto;max-width:130px;padding:4px 6px;font-size:12px}
-.airange button{font-size:11px;padding:2px 7px;border-color:var(--line)}
-.airange .badge2{font-size:11px;color:#8fd08a;border:1px solid #2f5a2d;background:#142012;border-radius:5px;padding:1px 6px}
-.aiprev button{font-size:11px;padding:1px 7px;border-color:#4a3c22;color:#e3a857}
+/* right panel & floating bars */
+#rpanelResize{width:5px;cursor:col-resize;background:var(--line);flex:none}
+#rpanelResize:hover{background:var(--accent)}
+#rpanel{width:320px;flex:none;background:var(--panel);display:flex;flex-direction:column;min-height:0}
 .chk{display:flex;align-items:center;gap:8px;font-size:13px;margin:4px 0}
-.aiin{display:flex;gap:6px;padding:8px;border-top:1px solid var(--line);align-items:flex-end}
-.aiin textarea{flex:1;resize:none;font-size:13px;max-height:160px}
-.aiin button{padding:8px 12px}
-.aibtn{font-weight:700;letter-spacing:.03em}
-.aiempty{color:var(--muted);font-size:12px;line-height:1.8;padding:4px}
-.aiempty b{color:var(--text)}
-.prov{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}
-.prov h3{margin:0 0 8px;font-size:13px;display:flex;align-items:center;gap:8px}
-.prov h3 a{font-size:11px;color:var(--accent);font-weight:400;margin-left:auto}
-.prov .row{display:flex;gap:6px;align-items:center;margin-top:6px}
-.prov .row>*{flex:1}
-.prov .row button{flex:none;border-color:var(--line);font-size:12px}
-.prov .st{font-size:12px;color:var(--muted);margin-top:6px}
-.prov .st.ok{color:#8fd08a}.prov .st.ng{color:#f0a49a}
-input[type=password]{font:inherit;color:var(--text);background:#131316;border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%}
-@media (max-width:900px){#ai{position:absolute;right:0;top:0;bottom:0;z-index:16;box-shadow:-8px 0 24px #0008}#aiResize{display:none!important}}
+.floatbar{cursor:move;user-select:none}.floatbar button,.floatbar select,.floatbar input,.floatbar label{cursor:auto}.floatbar input[type=text]{cursor:text}.floatbar.dragging{opacity:.85;box-shadow:0 10px 32px #000a}
+.floatbar .grip{flex:none;width:10px;height:22px;opacity:.45;background:radial-gradient(circle,#aaa 1.2px,transparent 1.4px) 0 0/5px 5px}
 /* main tabs & views */
 .tabs-main{display:flex;gap:2px;align-items:center}
 .tabs-main>button,.readtab>button:first-child{padding:6px 11px}
@@ -374,11 +329,10 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
       <button data-act="panel" id="b-panel" title="目次・サムネイル・しおり（T）">${side}</button>
       <button data-act="full" title="全画面（F）">${full}</button>
       <button data-act="help" title="操作方法">?</button>
-      <button data-act="ai" id="b-ai" class="aibtn" title="AIチャット（A）">AI</button>
     </div>
     <span class="spacer not-reader"></span>
     <button data-act="help" class="not-reader" title="操作方法">?</button>
-    <button data-act="settings" class="not-reader" title="設定（AI・データ・履歴の消去）">${gear}<span class="hide-sm">設定</span></button>
+    <button data-act="settings" class="not-reader" title="設定（データ・履歴の消去）">${gear}<span class="hide-sm">設定</span></button>
   </header>
   <div id="main">
     <section id="home" class="view">
@@ -455,29 +409,8 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         <div id="pbody"></div>
       </aside>
       <div id="stages"></div>
-      <div id="aiResize" hidden></div>
-      <aside id="ai" hidden>
-        <div class="aihead">
-          <select id="aiModel" class="sel" title="使うAIモデル"></select>
-          <button data-act="aiSettings" title="AIの接続設定">⚙</button>
-          <button data-act="aiMemo" id="b-memo" title="この本のメモ（AIにいつも伝えること）">メモ</button>
-          <button data-act="aiClear" title="この本のAIとの会話を消去">クリア</button>
-          <button data-act="ai" title="閉じる">✕</button>
-        </div>
-        <div class="aiscope"><span>送る内容</span><button data-scope="page">このページ</button><button data-scope="range">範囲</button><button data-scope="none">なし</button></div>
-        <div class="airange" id="aiRange" hidden></div>
-        <div class="aiquick">
-          <button data-q="sum">要約</button><button data-q="tr">翻訳</button><button data-q="exp">解説</button><button data-q="img">絵・図の説明</button>
-          <button data-act="lens" title="表示中のページ画像をコピーして Google レンズを開きます">画像検索</button>
-          <button data-act="nblm" title="NotebookLM に本や会話を渡します">NotebookLM</button>
-        </div>
-        <div id="aiLog"></div>
-        <div id="aiPrev" class="aiprev" hidden></div>
-        <div class="aiin">
-          <textarea id="aiText" rows="3" placeholder="この本について質問（Enterで送信・Shift+Enterで改行）"></textarea>
-          <button id="aiSend" class="primary">送信</button>
-        </div>
-      </aside>
+      <div id="rpanelResize" hidden></div>
+      <aside id="rpanel" hidden></aside>
     </section>
   </div>
   <footer id="foot">
@@ -1415,7 +1348,6 @@ function onKey(e){
     case's':case'S':ACTIONS.spread();break;
     case'd':case'D':ACTIONS.dir();break;
     case't':case'T':togglePanel();break;
-    case'a':case'A':ACTIONS.ai();break;
     case'w':case'W':if(r.kind==='pages')ACTIONS.fit();break;
     case'Enter':toggleUI();break;
     case'+':case'=':case';':ACTIONS.zoomIn();break;
@@ -1736,7 +1668,6 @@ const KEYS=[
   ['W','表示サイズ（全体→幅→高さ）'],
   ['+ / − / 0','拡大・縮小・元に戻す（EPUBは文字サイズ）'],
   ['F / Enter','全画面 ／ バーを隠す'],
-  ['A','AIチャットを開く・閉じる'],
 ];
 function keysEl(){return h('div',{class:'keys'},KEYS.flatMap(([k,d])=>[h('div',{},...k.split(' / ').flatMap((x,i)=>[i?' / ':null,h('kbd',{},x)])),h('span',{},d)]))}
 
@@ -1748,9 +1679,7 @@ window.addEventListener('error',e=>{reportError(e.error||e.message)});
 </script>
 <script src="aozora.js"></script>
 <script src="ext.js"></script>
-<script src="ai.js"></script>
 <script src="pnum.js"></script>
-<script src="tts.js"></script>
 <script src="slide.js"></script>
 <script src="notes.js"></script>
 <script src="hide.js"></script>

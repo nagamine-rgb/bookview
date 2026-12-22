@@ -1,5 +1,5 @@
 'use strict';
-/* BookView extensions: Windows app integration, bookshelf, AI chat */
+/* BookView extensions: Windows app integration, bookshelf */
 
 /* ========== native (Tauri) layer ========== */
 const TAURI=window.__TAURI__;
@@ -247,5 +247,37 @@ async function epubCoverEntry(zip){
     if(!it)it=items.find(i=>i.mt.startsWith('image/'));
     return it?get(it.path):null;
   }catch(e){return null}
+}
+
+/* draggable floating bars (position kept per bar, relative to the reading area) */
+function makeFloatDraggable(el,key){
+  const reader=$('#reader');
+  const place=(x,y)=>Object.assign(el.style,{left:x+'px',top:y+'px',bottom:'auto',right:'auto',transform:'none'});
+  const apply=()=>{
+    const p=(Store.data.prefs.floatPos||{})[key];if(!p||el.hidden)return;
+    const rr=reader.getBoundingClientRect();
+    place(clamp(p.x*rr.width,0,Math.max(0,rr.width-el.offsetWidth)),clamp(p.y*rr.height,0,Math.max(0,rr.height-el.offsetHeight)));
+  };
+  el.addEventListener('pointerdown',e=>{
+    if(e.button!==0||e.target.closest('button,select,input,label,textarea,a'))return;
+    e.preventDefault();
+    const rr=reader.getBoundingClientRect(),er=el.getBoundingClientRect();const dx=e.clientX-er.left,dy=e.clientY-er.top;
+    el.setPointerCapture(e.pointerId);el.classList.add('dragging');
+    const mv=ev=>place(clamp(ev.clientX-rr.left-dx,0,Math.max(0,rr.width-er.width)),clamp(ev.clientY-rr.top-dy,0,Math.max(0,rr.height-er.height)));
+    const up=()=>{
+      el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);el.classList.remove('dragging');
+      const P=Store.data.prefs;P.floatPos=Object.assign({},P.floatPos||{},{[key]:{x:(parseFloat(el.style.left)||0)/rr.width,y:(parseFloat(el.style.top)||0)/rr.height}});Store.saveSoon();
+    };
+    el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  });
+  el.addEventListener('dblclick',e=>{
+    if(e.target.closest('button,select,input,label,textarea'))return;
+    const P=Store.data.prefs;if(P.floatPos){const o=Object.assign({},P.floatPos);delete o[key];P.floatPos=o;Store.saveSoon()}
+    Object.assign(el.style,{left:'',top:'',bottom:'',right:'',transform:''});
+  });
+  new ResizeObserver(()=>requestAnimationFrame(apply)).observe(reader);
+  new MutationObserver(()=>requestAnimationFrame(apply)).observe(el,{attributes:true,attributeFilter:['hidden']});
+  el.title=el.title||'ドラッグで移動（ダブルクリックで元の位置）';
+  return apply;
 }
 
