@@ -1480,7 +1480,7 @@ function renderPanel(tab=panelTab,body=$('#pbody')){
 }
 function markPanel(scroll){
   const c=App.cur;if(!c)return;const r=c.reader,body=$('#pbody');let cur=null;
-  if(panelTab==='thumbs'){const g=r.spreads[r.si];$$('.th',body).forEach(el=>{const on=g.includes(+el.dataset.i);el.classList.toggle('cur',on);if(on&&!cur)cur=el})}
+  if(panelTab==='thumbs'){if(!r.spreads)return;const g=r.spreads[r.si];if(!g)return;$$('.th',body).forEach(el=>{const on=g.includes(+el.dataset.i);el.classList.toggle('cur',on);if(on&&!cur)cur=el})}
   else if(panelTab==='toc'){let found=false;$$('.tocb',body).forEach(b=>{const on=!found&&b._t&&r.isCurToc(b._t);if(on){found=true;cur=b}b.classList.toggle('cur',on)})}
   else $$('.bm',body).forEach(el=>{const on=el._b&&r.matchPos(el._b.pos);el.classList.toggle('cur',on);if(on&&!cur)cur=el});
   if(cur&&scroll)cur.scrollIntoView({block:'center'});
