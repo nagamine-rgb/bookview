@@ -15,7 +15,6 @@ PDF・EPUB・テキスト（青空文庫形式）・ZIP/CBZ・画像フォルダ
 ## インストール
 
 1. [Releases](../../releases) から `BookView_x.x.x_x64-setup.exe` をダウンロードします
-   （Releases にない場合は [Actions](../../actions) の最新の実行結果にある `BookView-windows` からダウンロードできます）
 2. ダウンロードしたファイルを実行します
    - 「Windows によって PC が保護されました」と表示されたら、「詳細情報」→「実行」を選びます（署名していないアプリのため表示されます）
 
