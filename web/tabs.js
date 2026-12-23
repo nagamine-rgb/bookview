@@ -55,7 +55,8 @@ function applyRemoteOps(ops){
   clearTimeout(syncRefreshT);
   syncRefreshT=setTimeout(()=>{
     const v=document.body.dataset.view;
-    if(v==='home')renderHome();else if(v==='shelf')renderShelf();
+    if(v==='home')renderHome();else if(v==='shelf')renderShelf();else if(v==='fav'&&window.renderFavView)renderFavView();
+    window.renderTabs&&renderTabs();
   },150);
 }
 
@@ -65,8 +66,10 @@ function renderTabs(){
   const box=$('#tabs');if(!box)return;
   const inReader=document.body.dataset.view==='reader';
   box.replaceChildren(...App.tabs.map(t=>{
+    const isFav=!!(t.meta&&t.meta.fav);
     const el=h('div',{class:'btab'+(t===App.cur&&inReader?' on':'')+(t===App.cur?' cur':''),draggable:'true',title:t.name+(t.meta.path?'':'\n（ドラッグで開いた本は別のウィンドウに移せません）')},
-      h('span',{class:'bi',html:svg('book')}),h('span',{class:'bn'},t.name),
+      h('button',{class:'bfav'+(isFav?' on':''),title:isFav?'お気に入りから外す':'お気に入りに追加',html:svg(isFav?'staron':'star'),onclick:e=>{e.stopPropagation();window.toggleFavorite&&toggleFavorite(t.key,{name:t.name,type:t.meta.type,path:t.meta.path})}}),
+      h('span',{class:'bn'},t.name),
       h('button',{class:'bx',title:'閉じる（中クリックでも閉じます）',onclick:e=>{e.stopPropagation();closeTabUI(t)}},'✕'));
     el.addEventListener('click',()=>activateTab(t));
     el.addEventListener('auxclick',e=>{if(e.button===1){e.preventDefault();closeTabUI(t)}});
