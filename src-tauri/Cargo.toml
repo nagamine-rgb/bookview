@@ -1,6 +1,6 @@
 [package]
 name = "bookview"
-version = "0.20.2"
+version = "0.20.3"
 description = "BookView - PDF / EPUB / 画像ビューア"
 edition = "2021"
 

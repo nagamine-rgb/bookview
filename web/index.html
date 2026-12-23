@@ -46,7 +46,6 @@ textarea{resize:vertical}
 #bar .grp{display:flex;align-items:center;gap:2px}
 #bar .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
 #bar .title{flex:1;min-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;padding:0 6px}
-#bar .brand{font-weight:700;letter-spacing:.04em;padding:0 6px 0 4px;color:var(--accent)}
 body:not([data-view=reader]) .only-reader{display:none!important}
 body[data-kind=reflow] .only-pages{display:none!important}
 body[data-kind=pages] .only-reflow{display:none!important}
@@ -361,7 +360,6 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
 <div id="app">
   <header id="bar">
     <div class="grp">
-      <span class="brand">BookView</span>
       <nav class="tabs-main" aria-label="画面の切り替え">
         <button data-act="goHome" data-v="home" title="ホーム">${home}<span class="hide-sm">ホーム</span></button>
         <button data-act="goShelf" data-v="shelf" title="本棚">${shelf}<span class="hide-sm">本棚</span></button>
@@ -1223,7 +1221,7 @@ function showView(v){
   else if(v==='reader'&&App.cur){setTimeout(()=>{if(!App.cur)return;App.cur.reader.relayout();App.cur.stage.focus({preventScroll:true})},0)}
 }
 App.tabs=[];
-const MAX_TABS=5;
+const MAX_TABS=6;
 function newStage(){const st=h('div',{class:'stagebox',tabindex:'-1'});st.hidden=true;$('#stages').append(st);wireStage(st);return st}
 function deactivateCur(){
   const c=App.cur;if(!c)return;

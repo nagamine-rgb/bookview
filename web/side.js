@@ -68,7 +68,7 @@ ACTIONS.rpanel=()=>{if(!$('#rpanel').hidden)rightClose();else rightOpen(pickRigh
   const btn=h('button',{'data-act':'rpanel',id:'b-rpanel',class:'ic',title:'右パネル（メモ）',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>'});
   $('#bar .ui-r').append(btn);
   const lb=$('#b-panel');lb.classList.add('ic');lb.classList.add('only-reader');
-  $('#bar .brand').before(lb);
+  $('#bar .tabs-main').before(lb);
   syncTocBtn();
   // keep panels in step with the active book
   const origAct=window.onTabActivated;
