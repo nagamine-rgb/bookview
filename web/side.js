@@ -1,7 +1,7 @@
 'use strict';
 /* Side panels (PC Kindle style):
    left  = TOC only (目次)
-   right = メモ (current page textarea) / 一覧 (pages with memos or red-sheets) */
+   right = ページ (current page textarea) / 本全体 (book-level memo) */
 const SIDE={rtab:null};
 const P_=()=>Store.data.prefs;
 
@@ -27,8 +27,8 @@ function syncTocBtn(){
   rz.addEventListener('pointerup',()=>{if(!st)return;st=null;P_().panelWidth=$('#panel').offsetWidth;Store.saveSoon()});
 }
 
-/* ---------------- right panel (メモ / 本メモ / 一覧) ---------------- */
-const pickRightTab=t=>(t==='notes'||t==='book'||t==='list')?t:'notes';
+/* ---------------- right panel (ページ / 本全体) ---------------- */
+const pickRightTab=t=>(t==='notes'||t==='book')?t:'notes';
 function toggleRightPanel(force){
   const el=$('#rpanel');const show=force!=null?force:el.hidden;
   el.hidden=!show;$('#rpanelResize').hidden=!show;
@@ -55,7 +55,7 @@ function refreshSide(tab){
 ACTIONS.rpanel=()=>{if(!$('#rpanel').hidden)rightClose();else rightOpen(pickRightTab(P_().rightTab))};
 {
   const rp=$('#rpanel');
-  const rt=h('div',{class:'tabs rtabs'},...[['notes','ページ'],['book','本全体'],['list','一覧']].map(([t,l])=>h('button',{'data-rt':t,onclick:()=>setRightTab(t)},l)),
+  const rt=h('div',{class:'tabs rtabs'},...[['notes','ページ'],['book','本全体']].map(([t,l])=>h('button',{'data-rt':t,onclick:()=>setRightTab(t)},l)),
     h('button',{class:'rx',title:'閉じる',onclick:rightClose},'✕'));
   rp.replaceChildren(rt,h('div',{id:'rbody'}));
   SIDE.rtab=pickRightTab(P_().rightTab);
@@ -65,7 +65,7 @@ ACTIONS.rpanel=()=>{if(!$('#rpanel').hidden)rightClose();else rightOpen(pickRigh
   rz.addEventListener('pointermove',e=>{if(!st)return;rp.style.width=clamp(st.w-(e.clientX-st.x),200,Math.min(560,innerWidth-360))+'px'});
   rz.addEventListener('pointerup',()=>{if(!st)return;st=null;P_().rightWidth=rp.offsetWidth;Store.saveSoon()});
   // each panel's button sits right above its panel: left one at the far left, right one at the far right
-  const btn=h('button',{'data-act':'rpanel',id:'b-rpanel',class:'ic',title:'右パネル（メモ・一覧）',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>'});
+  const btn=h('button',{'data-act':'rpanel',id:'b-rpanel',class:'ic',title:'右パネル（メモ）',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>'});
   $('#bar .ui-r').append(btn);
   const lb=$('#b-panel');lb.classList.add('ic');lb.classList.add('only-reader');
   $('#bar .brand').before(lb);
@@ -96,9 +96,9 @@ ACTIONS.rpanel=()=>{if(!$('#rpanel').hidden)rightClose();else rightOpen(pickRigh
 
 // Ctrl+K entries for the panels
 CMDS.push(
-  {g:'読む',l:'メモ（右パネル）',f:()=>rightOpen('notes'),w:inReader,al:'メモ ノート 書き込み'},
-  {g:'読む',l:'メモ・赤シートの一覧（右パネル）',f:()=>rightOpen('list'),w:inReader,al:'一覧 リスト 赤シート メモ'},
-  {g:'読む',l:'右パネル（メモ・一覧）',f:()=>ACTIONS.rpanel(),w:inReader,al:'サイドバー'});
+  {g:'読む',l:'ページメモ（右パネル）',f:()=>rightOpen('notes'),w:inReader,al:'メモ ノート 書き込み'},
+  {g:'読む',l:'本全体のメモ・感想（右パネル）',f:()=>rightOpen('book'),w:inReader,al:'感想 本メモ ノート'},
+  {g:'読む',l:'右パネル（メモ）',f:()=>ACTIONS.rpanel(),w:inReader,al:'サイドバー'});
 {const c=CMDS.find(x=>x.a==='panel');if(c){c.l='目次（左パネル）';c.al='もくじ パネル サイドバー'}}
 
 /* ---------------- edge handles: open / close a panel from the side of the screen ---------------- */
@@ -112,7 +112,7 @@ CMDS.push(
   const hideH=(el,now)=>{clearTimeout(T[el.id]);if(now){el.classList.remove('show');return}T[el.id]=setTimeout(()=>{if(!el.matches(':hover'))el.classList.remove('show')},350)};
   const place=(el,x,y,rr,open,side)=>{
     el.innerHTML=chev(side==='l'?(open?-1:1):(open?1:-1));
-    el.title=side==='l'?(open?'目次を閉じる（T）':'目次を開く（T）'):(open?'右パネルを閉じる':'右パネルを開く（メモ・一覧）');
+    el.title=side==='l'?(open?'目次を閉じる（T）':'目次を開く（T）'):(open?'右パネルを閉じる':'右パネルを開く（メモ）');
     const top=clamp(y-rr.top-28,8,rr.height-64);
     el.style.top=top+'px';
     if(side==='l')el.style.left=(x-rr.left)+'px';else el.style.left=(x-rr.left-el.offsetWidth)+'px';

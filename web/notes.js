@@ -55,7 +55,6 @@ function anUndoRedo(redo){
   else if(!r.spreads[r.si].includes(+e.p))r.goto(+e.p);
   else if(typeof hideRefresh==='function')hideRefresh();
   syncRecentNote(c,String(e.p));
-  if(window.refreshSide)refreshSide('list');
 }
 
 /* ---- track latest memo / red-sheet per book for the Home screen ---- */
@@ -127,6 +126,7 @@ function renderMemoPanel(c,body,force){
   body.replaceChildren(box);
 }
 function renderBookMemoPanel(c,body){
+  body._memoKey='';
   const ta=h('textarea',{class:'memota',placeholder:'この本全体のメモ・感想を入力…','aria-label':'この本全体のメモ・感想'});
   ta.value=(c.meta&&c.meta.bookMemo)||'';
   ta.addEventListener('input',()=>{
@@ -134,45 +134,7 @@ function renderBookMemoPanel(c,body){
     Store.saveSoon([c.key]);
   });
   ta.addEventListener('keydown',e=>{e.stopPropagation()});
-  body.replaceChildren(h('div',{class:'memobox'},h('div',{class:'memosec'},h('div',{class:'memohd'},'この本のメモ・感想（自動保存）'),ta)));
-}
-function renderListPanel(c,body){
-  const d=AN.data.get(c.key);
-  if(!d){
-    body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));
-    anLoad(c.key).then(()=>{if(App.cur===c&&window.refreshSide)refreshSide('list')});
-    return;
-  }
-  const r=c.reader;
-  const items=[];
-  if(r.kind==='pages'){
-    const cur=r.spreads[r.si]||[];
-    for(const[k,pg]of Object.entries(d.pages)){
-      if(!/^\d+$/.test(k))continue;
-      const p=+k,memo=(pg.memo||'').trim(),nh=(pg.hide||[]).length;
-      if(!memo&&!nh)continue;
-      items.push({sort:p,label:`p.${p+1}`,memo,nh,cur:cur.includes(p),go:()=>r.goto(p)});
-    }
-  }else{
-    const names=chapterList(r);
-    for(const[k,pg]of Object.entries(d.pages)){
-      if(!k.startsWith('c'))continue;
-      const ci=+k.slice(1),memo=(pg.memo||'').trim(),nh=(pg.hide||[]).length;
-      if(!memo&&!nh)continue;
-      const nm=names[ci];
-      items.push({sort:ci,label:nm?(nm.length>20?nm.slice(0,20)+'…':nm):`第${ci+1}部分`,memo,nh,cur:ci===r.ci,go:()=>r.load(ci,{f:0})});
-    }
-  }
-  items.sort((a,b)=>a.sort-b.sort);
-  if(!items.length){
-    body.replaceChildren(h('div',{class:'hint'},'この本にはまだメモや赤シートがありません。「メモ」タブで入力するか、H キーで暗記モードにしてドラッグで赤シートを作れます。'));
-    return;
-  }
-  body.replaceChildren(h('div',{class:'mlist'},items.map(it=>h('button',{class:'mlitem'+(it.cur?' cur':''),onclick:it.go},
-    h('div',{class:'mlh'},h('b',{},it.label),
-      it.memo?h('span',{class:'mltag memo'},'メモ'):null,
-      it.nh?h('span',{class:'mltag hide'},`赤シート ${it.nh}`):null),
-    it.memo?h('div',{class:'mlp'},it.memo.slice(0,120)):null))));
+  body.replaceChildren(h('div',{class:'memobox bookmemo'},h('div',{class:'memosec'},h('div',{class:'memohd'},'この本のメモ・感想（自動保存）'),ta)));
 }
 {
   document.head.append(h('style',{},`
@@ -181,28 +143,17 @@ function renderListPanel(c,body){
 .memosec{display:flex;flex-direction:column;gap:5px;flex:1;min-height:0}
 .memohd{font-size:12px;font-weight:600;color:var(--accent);padding:0 2px;flex:none}
 .memota{flex:1;min-height:90px;resize:none;line-height:1.65;font-size:13px;padding:9px 10px}
-.mlist{display:flex;flex-direction:column;gap:6px}
-.mlitem{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
-.mlitem:hover{border-color:var(--muted)}
-.mlitem.cur{border-color:var(--accent);background:var(--accent-bg)}
-.mlh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
-.mlh b{font-size:13px;color:var(--text)}
-.mltag{font-size:11px;padding:1px 6px;border-radius:5px}
-.mltag.memo{background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent-bd)}
-.mltag.hide{background:rgba(217,48,48,.14);color:var(--danger);border:1px solid rgba(217,48,48,.35)}
-.mlp{font-size:12px;color:var(--muted);margin-top:4px;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.5}
 `));
   const origRP=renderPanel;
   renderPanel=function(tab=panelTab,body=$('#pbody')){
     if(tab==='notes'){const c=App.cur;if(c&&body)renderMemoPanel(c,body,false);return}
     if(tab==='book'){const c=App.cur;if(c&&body)renderBookMemoPanel(c,body);return}
-    if(tab==='list'){const c=App.cur;if(c&&body)renderListPanel(c,body);return}
     return origRP.call(this,tab,body);
   };
   const origNav=afterNav;
   afterNav=function(){
     origNav();
-    if(App.cur&&window.refreshSide){refreshSide('notes');refreshSide('list')}
+    if(App.cur&&window.refreshSide)refreshSide('notes');
   };
   const origClose=closeReader;
   closeReader=function(t){const tb=t||App.cur;if(tb)anFlush(tb.key);origClose(t)};

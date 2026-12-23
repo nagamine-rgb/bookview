@@ -79,7 +79,7 @@ function hideRenderPages(){
           e.preventDefault();e.stopPropagation();
           const arr=hideItems(L._k,L._p)||[];const idx=arr.indexOf(it);if(idx<0)return;
           anPush(L._k,L._p);arr.splice(idx,1);AN.rev.delete(it.id);anSaveSoon(L._k);
-          hideRenderPages();if(typeof syncRecentNote==='function')syncRecentNote(App.cur,L._p);window.refreshSide&&refreshSide('list');toast('削除しました（Ctrl+Z で元に戻せます）',1800);
+          hideRenderPages();if(typeof syncRecentNote==='function')syncRecentNote(App.cur,L._p);toast('削除しました（Ctrl+Z で元に戻せます）',1800);
         });
       }
       L.append(rx);
@@ -120,7 +120,7 @@ function wireHideDraw(L){
       if(Math.abs(x1-x0)*L._w<8||Math.abs(y1-y0)*L._h<6)return;
       const list=hideItems(k,p,true);
       list.push({id:hideNewId(),x:+Math.min(x0,x1).toFixed(4),y:+Math.min(y0,y1).toFixed(4),w:+Math.abs(x1-x0).toFixed(4),h:+Math.abs(y1-y0).toFixed(4),t:Date.now()});
-      anPush(k,p,before);anSaveSoon(k);hideRenderPages();if(typeof syncRecentNote==='function')syncRecentNote(App.cur,p);window.refreshSide&&refreshSide('list');
+      anPush(k,p,before);anSaveSoon(k);hideRenderPages();if(typeof syncRecentNote==='function')syncRecentNote(App.cur,p);
     };
     L.addEventListener('pointermove',mv);L.addEventListener('pointerup',up);L.addEventListener('pointercancel',up);
   });
@@ -185,7 +185,7 @@ function hideWireReflow(doc){
       list.push({id:hideNewId(),s:si.s,e:si.e,q:si.q,t:Date.now()});list.sort((a,b)=>a.s-b.s);
       anPush(k,key,before);anSaveSoon(k);
       try{doc.getSelection().removeAllRanges()}catch(_){}
-      hideRenderReflow(true);if(typeof syncRecentNote==='function')syncRecentNote(c,key);window.refreshSide&&refreshSide('list');
+      hideRenderReflow(true);if(typeof syncRecentNote==='function')syncRecentNote(c,key);
     },10);
   });
   doc.addEventListener('click',e=>{
@@ -204,7 +204,7 @@ function hideWireReflow(doc){
     const key='c'+c.reader.ci;const list=hideItems(c.key,key)||[];
     const idx=list.findIndex(x=>x.id===hm.dataset.id);if(idx<0)return;
     anPush(c.key,key);list.splice(idx,1);AN.rev.delete(hm.dataset.id);anSaveSoon(c.key);
-    hideRenderReflow(true);if(typeof syncRecentNote==='function')syncRecentNote(c,key);window.refreshSide&&refreshSide('list');toast('削除しました（Ctrl+Z で元に戻せます）',1800);
+    hideRenderReflow(true);if(typeof syncRecentNote==='function')syncRecentNote(c,key);toast('削除しました（Ctrl+Z で元に戻せます）',1800);
   },true);
 }
 function hideRenderReflow(force){
