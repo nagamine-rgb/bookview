@@ -58,10 +58,11 @@ body[data-kind=pages] .only-reflow{display:none!important}
 body:not([data-view=reader]) #foot{display:none}
 
 /* immersive */
-body.immersive #bar,body.immersive #foot{position:absolute;left:0;right:0;opacity:0;transition:opacity .18s}
+body.immersive #bar,body.immersive #foot{position:absolute;left:0;right:0;opacity:0;pointer-events:none;transition:opacity .18s}
 body.immersive #bar{top:0}
 body.immersive #foot{bottom:0}
-body.immersive #bar:hover,body.immersive #foot:hover,body.immersive #bar:focus-within{opacity:1}
+body.immersive.barshow #bar,body.immersive #bar:focus-within{opacity:1;pointer-events:auto}
+body.immersive.footshow #foot{opacity:1;pointer-events:auto}
 
 /* home */
 #home{flex:1;overflow:auto;padding:28px 20px 60px}

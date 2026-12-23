@@ -17,7 +17,6 @@ document.addEventListener('mousedown',e=>{if(UIM.open&&!UIM.open.panel.contains(
 addEventListener('resize',uiCloseMenu);
 {
   document.head.append(h('style',{},`
-body[data-view=reader] .tabs-main>button .hide-sm{display:none}
 #bar{gap:4px}
 #bar>.grp:first-child{flex:1 1 auto;min-width:0}
 #bar .tabs-main{min-width:0;flex:0 1 auto;display:flex;align-items:center}
@@ -230,7 +229,16 @@ body.immersive #pgPill:hover{opacity:1}
   stageHooks.push(st=>st.addEventListener('click',footShow));
   $$('#stages .stagebox').forEach(st=>st.addEventListener('click',footShow));
   const oNav=afterNav;afterNav=function(){oNav();updatePill();const r=App.cur&&App.cur.reader;if(r&&r.doc&&!r.doc._footWired){r.doc._footWired=true;r.doc.addEventListener('click',footShow)}};
-  // the mouse at the very bottom of the window also shows it
-  document.addEventListener('mousemove',e=>{if(e.clientY>innerHeight-36&&document.body.classList.contains('foothide'))footShow()},{passive:true});
-  const sv=showView;showView=function(v){const r=sv.apply(this,arguments);if(v==='reader')footShow();return r};
+  // the mouse at the very bottom of the window also shows it; in immersive mode, require reaching the very edge so panel close buttons stay clickable
+  document.addEventListener('mousemove',e=>{
+    if(document.body.classList.contains('immersive')){
+      if(e.clientY<=4)document.body.classList.add('barshow');
+      else if(document.body.classList.contains('barshow')&&!UIM.open&&e.clientY>($('#bar').offsetHeight||46)+6)document.body.classList.remove('barshow');
+      if(e.clientY>=innerHeight-6)document.body.classList.add('footshow');
+      else if(document.body.classList.contains('footshow')&&!FOOT.drag&&e.clientY<innerHeight-($('#foot').offsetHeight||44)-6)document.body.classList.remove('footshow');
+      return;
+    }
+    if(e.clientY>innerHeight-36&&document.body.classList.contains('foothide'))footShow();
+  },{passive:true});
+  const sv=showView;showView=function(v){const r=sv.apply(this,arguments);if(v==='reader')footShow();else document.body.classList.remove('barshow','footshow');return r};
 }
