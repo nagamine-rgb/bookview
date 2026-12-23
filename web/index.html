@@ -303,7 +303,6 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
       <nav class="tabs-main" aria-label="画面の切り替え">
         <button data-act="goHome" data-v="home" title="ホーム">${home}<span class="hide-sm">ホーム</span></button>
         <button data-act="goShelf" data-v="shelf" title="本棚">${shelf}<span class="hide-sm">本棚</span></button>
-        <button data-act="goBms" data-v="bms" title="しおり">${bmk}<span class="hide-sm">しおり</span></button>
         <span class="btabs" id="tabs"></span>
       </nav>
       <span class="sep"></span>
@@ -325,8 +324,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
       <button data-act="fontUp" class="only-reflow" title="文字を大きく（+）">A＋</button>
       <button data-act="theme" id="b-theme" class="only-reflow" title="背景色">白</button>
       <span class="sep"></span>
-      <button data-act="bm" id="b-bm" title="しおりを追加（B）">${bmk}</button>
-      <button data-act="panel" id="b-panel" title="目次・サムネイル・しおり（T）">${side}</button>
+      <button data-act="panel" id="b-panel" title="目次（T）">${side}</button>
       <button data-act="full" title="全画面（F）">${full}</button>
       <button data-act="help" title="操作方法">?</button>
     </div>
@@ -354,10 +352,6 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
             <h2>本棚に追加された本 <span class="cnt">新しいファイル順</span><span class="tools"><button data-act="goShelf">本棚へ →</button></span></h2>
             <div id="homeNew"></div>
           </div>
-          <div class="sec col-side">
-            <h2>最近のしおり <span class="tools"><button data-act="goBms">すべて見る →</button></span></h2>
-            <div id="homeMarks"></div>
-          </div>
         </div>
         <details class="sec records">
           <summary>読書の記録 <span class="cnt" id="rcnt"></span></summary>
@@ -384,28 +378,9 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         <div id="shelf"></div>
       </div>
     </section>
-    <section id="bmView" class="view split" hidden>
-      <aside class="side">
-        <div class="sidehead"><span>しおりのフォルダ</span><button data-act="newFolder" title="フォルダを作成">＋ 作成</button></div>
-        <div id="bmTreeNav"></div>
-        <div class="sidefoot">しおりは左のフォルダにドラッグして整理できます。</div>
-      </aside>
-      <div class="pane">
-        <div class="panehead">
-          <div class="ttl"><h1 id="bmTitle">すべてのしおり</h1><span class="cnt" id="bcnt"></span></div>
-          <input type="text" id="homeQ" placeholder="しおり名・メモ・本文・書名で検索">
-          <select id="bmGroup" class="sel"><option value="book">本ごと</option><option value="date">追加した順</option></select>
-        </div>
-        <div id="bmList"></div>
-      </div>
-    </section>
     <section id="reader" class="view" hidden>
       <aside id="panel" hidden>
-        <div class="tabs">
-          <button data-tab="toc">目次</button>
-          <button data-tab="thumbs" class="only-pages">サムネイル</button>
-          <button data-tab="bms">しおり</button>
-        </div>
+        <div class="phead"><span>目次</span><button class="rx" data-act="panel" title="閉じる（T）">✕</button></div>
         <div id="pbody"></div>
       </aside>
       <div id="stages"></div>
@@ -1147,17 +1122,16 @@ async function openEpub(file,zip){
 
 /* ========== reader shell ========== */
 const App={cur:null};
-let panelTab=null;
+let panelTab='toc';
 function showView(v){
   if(v==='reader'&&!App.cur)v='home';
   document.body.dataset.view=v;
-  for(const[id,name]of[['home','home'],['shelfView','shelf'],['bmView','bms'],['reader','reader']])$('#'+id).hidden=name!==v;
+  for(const[id,name]of[['home','home'],['shelfView','shelf'],['reader','reader']])$('#'+id).hidden=name!==v;
   $$('.tabs-main [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   if(v!=='reader'){document.body.classList.remove('immersive');document.title='BookView'}
   else if(App.cur)document.title=App.cur.name+' - BookView';
   if(v==='home')renderHome();
   else if(v==='shelf'&&window.renderShelf)renderShelf();
-  else if(v==='bms'&&window.renderBmView)renderBmView();
   else if(v==='reader'&&App.cur){setTimeout(()=>{if(!App.cur)return;App.cur.reader.relayout();App.cur.stage.focus({preventScroll:true})},0)}
 }
 App.tabs=[];
@@ -1247,8 +1221,7 @@ function afterNav(){
   const sk=$('#seek');if(!seeking)sk.value=Math.round(r.progress()*1000);
   sk.style.direction=c.opts.dir==='rtl'?'rtl':'ltr';
   c.meta.pos=r.getPos();c.meta.progress=r.progress();c.meta.t=Date.now();Store.saveSoon([c.key]);
-  refreshStar();
-  if(panelTab&&!$('#panel').hidden)markPanel();
+  if(!$('#panel').hidden)markPanel();
   document.title=c.name+' - ブックビューア';
 }
 function refreshToolbar(){
@@ -1265,8 +1238,6 @@ function refreshToolbar(){
   $('#b-wm').textContent={auto:'自動',v:'縦書き',h:'横書き'}[o.wmode||'auto'];
   $('#b-panel').classList.toggle('on',!$('#panel').hidden);
 }
-function bookmarkHere(){const c=App.cur;return c?c.meta.bookmarks.find(b=>c.reader.matchPos(b.pos)):null}
-function refreshStar(){const b=$('#b-bm'),on=!!bookmarkHere();b.innerHTML=svg(on?'bmkon':'bmk');b.classList.toggle('on',on);b.title=on?'このページのしおりを編集（B）':'しおりを追加（B）'}
 
 function setOpt(k,v){
   const c=App.cur;if(!c)return;
@@ -1291,7 +1262,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 
 const ACTIONS={
   home(){showView('home')},
-  goHome(){showView('home')},goShelf(){showView('shelf')},goBms(){showView('bms')},goReader(){showView('reader')},
+  goHome(){showView('home')},goShelf(){showView('shelf')},goReader(){showView('reader')},
   closeBook(){closeReader();showView(App.cur?'reader':'home')},
   open(){$('#fileIn').click()},
   folder(){$('#dirIn').click()},
@@ -1306,12 +1277,10 @@ const ACTIONS={
   fontDown(){setOpt('fontScale',Math.max(0.6,+(App.cur.opts.fontScale-0.1).toFixed(2)));toast(`文字サイズ ${Math.round(App.cur.opts.fontScale*100)}%`,1000)},
   wmode(){const o=App.cur.opts;const n={auto:'v',v:'h',h:'auto'}[o.wmode||'auto'];setOpt('wmode',n);toast({auto:'縦書き・横書きを本に合わせます',v:'縦書きで表示します',h:'横書きで表示します'}[n])},
   theme(){const ks=Object.keys(THEMES);setOpt('theme',ks[(ks.indexOf(App.cur.opts.theme)+1)%ks.length])},
-  bm(){bookmarkHere()?editBookmark(bookmarkHere()):addBookmark()},
   panel(){togglePanel()},
   full(){toggleFull()},
   help(){modal({title:'操作方法',body:keysEl(),wide:true})},
   export(){exportData()},
-  async newFolder(){if(await createFolder(null))refreshBookmarkViews()},
   import(){importData()},
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=ACTIONS[b.dataset.act];if(f){e.preventDefault();f()}b.blur()});
@@ -1358,7 +1327,6 @@ function onKey(e){
     case'PageUp':case'k':prev();break;
     case'Home':go('first');break;
     case'End':go('last');break;
-    case'b':case'B':ACTIONS.bm();break;
     case'f':case'F':toggleFull();break;
     case's':case'S':ACTIONS.spread();break;
     case'd':case'D':ACTIONS.dir();break;
@@ -1441,55 +1409,33 @@ addEventListener('drop',async e=>{
   try{busy('ファイルを確認中…');const{files,dir}=await filesFromDrop(e.dataTransfer);busy(false);if(files.length)handleFiles(files,dir)}catch(err){busy(false);errorModal(err)}
 });
 
-/* ========== side panel ========== */
+/* ========== side panel (TOC) ========== */
 function togglePanel(force){
   const p=$('#panel');const show=force!=null?force:p.hidden;
   p.hidden=!show;
-  if(show){if(!panelTab||(panelTab==='thumbs'&&App.cur?.reader.kind!=='pages'))panelTab=(App.cur?.reader.toc&&App.cur.reader.toc.length)?'toc':(App.cur?.reader.kind==='pages'?'thumbs':'bms');renderPanel()}
+  if(show)renderPanel('toc',$('#pbody'));
   refreshToolbar();
 }
-$$('#panel .tabs button').forEach(b=>b.addEventListener('click',()=>{panelTab=b.dataset.tab;renderPanel()}));
-let thumbObs=null;
-function renderPanel(tab=panelTab,body=$('#pbody')){
-  const c=App.cur;if(!c||!body)return;const left=body.id==='pbody';
-  if(left){$$('#panel .tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===tab));thumbObs&&thumbObs.disconnect();thumbObs=null}
+function renderPanel(tab='toc',body=$('#pbody')){
+  const c=App.cur;if(!c||!body)return;
   const r=c.reader;
-  if(tab==='toc'){
-    if(!r.toc||!r.toc.length){body.replaceChildren(h('div',{class:'hint'},'この本には目次がありません。'));return}
-    const mk=items=>h('ul',{},items.map(t=>h('li',{},h('button',{class:'tocb',onclick:()=>{const p=r.gotoToc(t);p&&p.catch&&p.catch(errorModal)},disabled:(t.page==null&&t.ci==null)||null},t.label),t.children&&t.children.length?mk(t.children):null)));
-    const root=h('div',{class:'toc'},mk(r.toc));
-    const btns=[...root.querySelectorAll('.tocb')];
-    const flat=[];const fl=a=>a.forEach(t=>{flat.push(t);fl(t.children||[])});fl(r.toc);
-    btns.forEach((b,i)=>b._t=flat[i]);
-    body.replaceChildren(root);
-  }else if(tab==='thumbs'){
-    const grid=h('div',{class:'thumbs'});
-    thumbObs=new IntersectionObserver(ents=>{for(const en of ents){if(!en.isIntersecting)continue;const el=en.target;thumbObs.unobserve(el);r.src.thumb(+el.dataset.i,120).then(cv=>{if(cv){el.querySelector('canvas')?.remove();el.prepend(cv)}}).catch(()=>{})}},{root:body,rootMargin:'300px'});
-    for(let i=0;i<r.n;i++){const el=h('div',{class:'th','data-i':i,onclick:()=>r.goto(i)},h('span',{},i+1));grid.append(el);thumbObs.observe(el)}
-    body.replaceChildren(grid);
-  }else{
-    const q=h('input',{type:'text',placeholder:'しおりを検索',value:bmQuery});
-    const tree=h('div');
-    const draw=()=>{tree.replaceChildren(bmTree({items:c.meta.bookmarks.map(b=>({b,key:c.key,meta:c.meta})),filter:bmQuery,onChange:draw,emptyText:'しおりはまだありません。上のしおりボタンか B キーで追加できます。'}));markPanel()};
-    q.addEventListener('input',()=>{bmQuery=q.value;draw()});
-    body.replaceChildren(h('div',{class:'bmbar'},q,h('button',{title:'新しいフォルダ',html:svg('folder')+'＋',onclick:async()=>{if(await createFolder(null))draw()}})),tree,
-      h('div',{class:'hint'},'しおりはドラッグしてフォルダに移動できます。フォルダはすべての本で共通です。'));
-    draw();
-  }
-  if(left)markPanel(true);
+  if(!r.toc||!r.toc.length){body.replaceChildren(h('div',{class:'hint'},'この本には目次がありません。'));return}
+  const mk=items=>h('ul',{},items.map(t=>h('li',{},h('button',{class:'tocb',onclick:()=>{const p=r.gotoToc(t);p&&p.catch&&p.catch(errorModal)},disabled:(t.page==null&&t.ci==null)||null},t.label),t.children&&t.children.length?mk(t.children):null)));
+  const root=h('div',{class:'toc'},mk(r.toc));
+  const btns=[...root.querySelectorAll('.tocb')];
+  const flat=[];const fl=a=>a.forEach(t=>{flat.push(t);fl(t.children||[])});fl(r.toc);
+  btns.forEach((b,i)=>b._t=flat[i]);
+  body.replaceChildren(root);
+  if(body.id==='pbody')markPanel(true);
 }
 function markPanel(scroll){
   const c=App.cur;if(!c)return;const r=c.reader,body=$('#pbody');let cur=null;
-  if(panelTab==='thumbs'){if(!r.spreads)return;const g=r.spreads[r.si];if(!g)return;$$('.th',body).forEach(el=>{const on=g.includes(+el.dataset.i);el.classList.toggle('cur',on);if(on&&!cur)cur=el})}
-  else if(panelTab==='toc'){let found=false;$$('.tocb',body).forEach(b=>{const on=!found&&b._t&&r.isCurToc(b._t);if(on){found=true;cur=b}b.classList.toggle('cur',on)})}
-  else $$('.bm',body).forEach(el=>{const on=el._b&&r.matchPos(el._b.pos);el.classList.toggle('cur',on);if(on&&!cur)cur=el});
+  let found=false;$$('.tocb',body).forEach(b=>{const on=!found&&b._t&&r.isCurToc(b._t);if(on){found=true;cur=b}b.classList.toggle('cur',on)});
   if(cur&&scroll)cur.scrollIntoView({block:'center'});
   else if(cur){const br=body.getBoundingClientRect(),cr=cur.getBoundingClientRect();if(cr.top<br.top||cr.bottom>br.bottom)cur.scrollIntoView({block:'nearest'})}
 }
-function posKey(p){return typeof p==='number'?p:p?(p.c||0)+(p.f||0):0}
 
-/* ========== bookmark folders ========== */
-let bmQuery='',homeQuery='',bmDrag=null;
+/* ========== virtual folders (shared store helpers) ========== */
 const Folders={
   list(){return Store.data.folders||(Store.data.folders=[])},
   get(id){return id?this.list().find(f=>f.id===id):null},
@@ -1499,7 +1445,7 @@ const Folders={
 };
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function nameDialog(title,value,okLabel){
-  const inp=h('input',{type:'text',value:value||'',maxlength:60,placeholder:'例: 名シーン、あとで読む、資料'});
+  const inp=h('input',{type:'text',value:value||'',maxlength:60,placeholder:'例: 語学、資格試験、お気に入り漫画'});
   return modal({title,body:h('div',{class:'form'},h('label',{},'フォルダ名',inp)),buttons:[{label:'キャンセル',value:null},{label:okLabel||'作成',primary:true,value:()=>inp.value.trim()||false}]});
 }
 async function createFolder(parent){
@@ -1508,155 +1454,21 @@ async function createFolder(parent){
   const f={id:newId(),name,parent:parent||null};Folders.list().push(f);Store.saveSoon();return f.id;
 }
 async function renameFolder(f){const name=await nameDialog('フォルダ名を変更',f.name,'変更');if(!name)return false;f.name=name;Store.saveSoon();return true}
-function allBookmarks(){return Object.entries(Store.data.books).flatMap(([key,meta])=>(meta.bookmarks||[]).map(b=>({b,key,meta})))}
 async function deleteFolder(f){
-  const ids=new Set([f.id]);Folders.list().forEach(x=>{if(Folders.isInside(x.id,f.id))ids.add(x.id)});
-  const inside=allBookmarks().filter(it=>ids.has(it.b.folder)).length;
   const dest=f.parent?`「${Folders.get(f.parent).name}」`:'「未分類」';
-  const ok=await modal({title:`フォルダ「${f.name}」を削除`,body:h('div',{class:'mbody'},`中のフォルダとしおり（${inside}件）は${dest}に移ります。しおり自体は消えません。`),buttons:[{label:'キャンセル',value:null},{label:'削除',primary:true,value:true}]});
+  const ok=await modal({title:`フォルダ「${f.name}」を削除`,body:h('div',{class:'mbody'},`中のフォルダと本は${dest}に移ります。本のファイル自体は消えません。`),buttons:[{label:'キャンセル',value:null},{label:'削除',primary:true,value:true}]});
   if(!ok)return false;
-  for(const it of allBookmarks())if(it.b.folder===f.id)it.b.folder=f.parent||null;
+  for(const m of Object.values(Store.data.books||{}))if(m.favFolder===f.id)m.favFolder=f.parent||null;
   for(const x of Folders.list())if(x.parent===f.id)x.parent=f.parent||null;
   Store.data.folders=Folders.list().filter(x=>x!==f);Store.saveSoon();return true;
 }
-function bmTree({items,filter,onChange,showBook,onOpen,emptyText}){
-  const P=Store.data.prefs,collapsed=P.collapsed||(P.collapsed={});
-  const q=(filter||'').trim().toLowerCase();
-  const vis=items.filter(it=>!q||[it.b.label,it.b.note,it.b.snippet,showBook?it.meta.name:''].some(s=>(s||'').toLowerCase().includes(q)));
-  const byF=new Map();
-  for(const it of vis){const f=Folders.get(it.b.folder)?it.b.folder:null;if(!byF.has(f))byF.set(f,[]);byF.get(f).push(it)}
-  const count=id=>(byF.get(id)||[]).length+(id?Folders.children(id).reduce((a,f)=>a+count(f.id),0):0);
-  const sorter=(a,b)=>showBook?(natSort(a.meta.name||'',b.meta.name||'')||posKey(a.b.pos)-posKey(b.b.pos)):posKey(a.b.pos)-posKey(b.b.pos);
-  const moveTo=(target,label)=>{
-    const d=bmDrag;bmDrag=null;if(!d)return;
-    if(d.type==='bm'){if((d.it.b.folder||null)===(target||null))return;d.it.b.folder=target||null;toast(`「${label}」に移動しました`)}
-    else if(d.type==='folder'){const f=Folders.get(d.id);if(!f||f.id===target||(target&&Folders.isInside(target,f.id))||(f.parent||null)===(target||null))return;f.parent=target||null;toast(`「${f.name}」を「${label}」に移動しました`)}
-    Store.saveSoon();onChange();
-  };
-  const dropZone=(el,target,label)=>{
-    el.addEventListener('dragover',e=>{if(!bmDrag)return;e.preventDefault();e.stopPropagation();el.classList.add('over')});
-    el.addEventListener('dragleave',()=>el.classList.remove('over'));
-    el.addEventListener('drop',e=>{if(!bmDrag)return;e.preventDefault();e.stopPropagation();el.classList.remove('over');moveTo(target,label)});
-  };
-  const itemEl=it=>{
-    const b=it.b;
-    const el=h('div',{class:'bm',draggable:'true',onclick:()=>(onOpen||openBookmarkItem)(it)},
-      h('div',{class:'l'},b.label),showBook?h('div',{class:'bk'},it.meta.name||'(無題)'):null,
-      b.snippet?h('div',{class:'s'},b.snippet):null,b.note?h('div',{class:'n'},b.note):null,
-      h('div',{class:'a'},h('span',{style:'flex:1;font-size:11px;color:var(--muted);align-self:center'},fmtDate(b.t)),
-        h('button',{onclick:async e=>{e.stopPropagation();if(await editBookmark(b,it.meta))onChange()}},'編集'),
-        h('button',{class:'danger',onclick:e=>{e.stopPropagation();deleteBookmark(b,it.meta);onChange()}},'削除')));
-    el._b=b;
-    el.addEventListener('dragstart',e=>{bmDrag={type:'bm',it};e.dataTransfer.setData('text/plain',b.label);e.dataTransfer.effectAllowed='move';el.classList.add('dragging')});
-    el.addEventListener('dragend',()=>{el.classList.remove('dragging');setTimeout(()=>bmDrag=null,0)});
-    return el;
-  };
-  const node=f=>{
-    const id=f?f.id:null,n=count(id),ck=id||'_none';
-    if(q&&!n)return null;
-    if(!f&&!n&&!q&&!Folders.list().length)return null;
-    const isC=!q&&!!collapsed[ck];
-    const act=(label,title,fn)=>h('button',{title,onclick:async e=>{e.stopPropagation();if(await fn())onChange()}},label);
-    const head=h('div',{class:'fh'+(f?'':' none'),draggable:f?'true':null,title:f?Folders.path(id):'フォルダに入っていないしおり'},
-      h('span',{class:'car'},isC?'▸':'▾'),h('span',{class:'fi',html:svg(f?'folder':'inbox')}),
-      h('span',{class:'fn'},f?f.name:'未分類'),h('span',{class:'fc'},n||''),
-      f?h('span',{class:'fa'},act('＋','中にフォルダを作成',()=>createFolder(id)),act('✎','名前を変更',()=>renameFolder(f)),act('✕','フォルダを削除',()=>deleteFolder(f))):null);
-    head.addEventListener('click',()=>{collapsed[ck]=!isC;Store.saveSoon();onChange()});
-    dropZone(head,id,f?f.name:'未分類');
-    if(f){
-      head.addEventListener('dragstart',e=>{bmDrag={type:'folder',id};e.dataTransfer.setData('text/plain',f.name);e.dataTransfer.effectAllowed='move'});
-      head.addEventListener('dragend',()=>setTimeout(()=>bmDrag=null,0));
-    }
-    const body=h('div',{class:'fb'});
-    if(!isC){
-      if(f)for(const c of Folders.children(id)){const x=node(c);if(x)body.append(x)}
-      for(const it of (byF.get(id)||[]).sort(sorter))body.append(itemEl(it));
-      if(!body.childNodes.length)body.append(h('div',{class:'hint',style:'padding:2px 4px'},f?'空のフォルダ（しおりをここにドラッグ）':'フォルダに入っていないしおりはありません'));
-    }
-    return h('div',{class:'fnode'},head,isC?null:body);
-  };
-  const root=h('div',{class:'bmtree'});
-  if(!Folders.list().length){
-    // no folders yet: flat list
-    const list=vis.sort(sorter).map(itemEl);
-    if(!list.length)root.append(h('div',{class:'hint'},q?'見つかりませんでした。':(emptyText||'しおりはまだありません。')));
-    root.append(...list);
-    return root;
-  }
-  for(const x of [node(null),...Folders.children(null).map(node)])if(x)root.append(x);
-  if(!root.childNodes.length)root.append(h('div',{class:'hint'},q?'見つかりませんでした。':(emptyText||'しおりはまだありません。')));
-  return root;
-}
-function refreshBookmarkViews(){
-  refreshStar();
-  if(App.cur&&window.refreshSide)refreshSide('bms');
-  const v=document.body.dataset.view;if(v==='home')renderHome();else if(v==='bms'&&window.renderBmView)renderBmView();
-}
-
-/* ========== bookmarks ========== */
-function bmForm(label,note,snippet,folder){
-  const li=h('input',{type:'text',value:label,maxlength:120});
-  const ni=h('textarea',{rows:3,placeholder:'メモ（任意）'});ni.value=note||'';
-  const sel=h('select',{class:'sel'});
-  sel.append(h('option',{value:''},'未分類'));
-  const add=(f,d)=>{sel.append(h('option',{value:f.id},'　'.repeat(d)+'📁 '+f.name));Folders.children(f.id).forEach(c=>add(c,d+1))};
-  Folders.children(null).forEach(f=>add(f,0));
-  sel.append(h('option',{value:'__new'},'＋ 新しいフォルダを作る…'));
-  sel.value=folder&&Folders.get(folder)?folder:'';
-  const nf=h('input',{type:'text',placeholder:'新しいフォルダの名前',maxlength:60});nf.hidden=true;
-  sel.addEventListener('change',()=>{nf.hidden=sel.value!=='__new';if(!nf.hidden)nf.focus()});
-  const getFolder=()=>{
-    if(sel.value==='__new'){const name=nf.value.trim();if(!name)return null;const f={id:newId(),name,parent:null};Folders.list().push(f);return f.id}
-    return sel.value||null;
-  };
-  return{li,ni,getFolder,el:h('div',{class:'form'},h('label',{},'しおりの名前',li),snippet?h('div',{class:'snip'},'「'+snippet+'…」'):null,h('label',{},'フォルダ',sel,nf),h('label',{},'メモ',ni))};
-}
-async function addBookmark(){
-  const c=App.cur;if(!c)return;
-  const info=c.reader.bookmarkInfo();
-  info.label=`${c.name} ${info.label}`;
-  const f=bmForm(info.label,'',info.snippet,Store.data.prefs.lastFolder);
-  const ok=await modal({title:'しおりを追加',body:f.el,buttons:[{label:'キャンセル',value:null},{label:'追加',primary:true,value:true}]});
-  if(!ok||App.cur!==c)return;
-  const folder=f.getFolder();Store.data.prefs.lastFolder=folder;
-  c.meta.bookmarks.push({id:newId(),pos:info.pos,label:f.li.value.trim()||info.label,snippet:info.snippet,note:f.ni.value.trim(),folder,t:Date.now()});
-  Store.saveSoon();refreshBookmarkViews();
-  toast(folder?`しおりを「${Folders.get(folder).name}」に追加しました`:'しおりを追加しました');
-}
-async function editBookmark(b,meta){
-  meta=meta||App.cur?.meta;if(!meta)return false;
-  const f=bmForm(b.label,b.note,b.snippet,b.folder);
-  const v=await modal({title:'しおりを編集',body:f.el,buttons:[{label:'削除',danger:true,value:'del'},{label:'キャンセル',value:null},{label:'保存',primary:true,value:'save'}]});
-  if(v==='del'){deleteBookmark(b,meta);return true}
-  if(v!=='save')return false;
-  b.label=f.li.value.trim()||b.label;b.note=f.ni.value.trim();b.folder=f.getFolder();
-  Store.saveSoon();refreshBookmarkViews();toast('保存しました');return true;
-}
-function deleteBookmark(b,meta){
-  meta=meta||App.cur?.meta;if(!meta)return;
-  meta.bookmarks=meta.bookmarks.filter(x=>x!==b);
-  Store.saveSoon();refreshBookmarkViews();
-  toast('しおりを削除しました');
-}
-function openBookmarkItem(it){
-  if(App.cur&&App.cur.key===it.key){showView('reader');return gotoBookmark(it.b)}
-  App.pendingBm={key:it.key,pos:it.b.pos};
-  reopenBook(it.key,it.meta,it.b);
-}
-function gotoBookmark(b){
-  const r=App.cur.reader;let p;
-  if(typeof b.pos==='number'&&r.kind==='pages')p=r.goto(b.pos);
-  else if(b.pos&&typeof b.pos==='object'&&r.kind==='reflow')p=r.load(clamp(b.pos.c,0,r.chap.length-1),{f:b.pos.f});
-  p&&p.catch&&p.catch(errorModal);
-}
 
 /* ========== home ========== */
-/* home / shelf / bookmark views are rendered in views.js */
-async function reopenHint(key,m,bm){
+/* home / shelf views are rendered in views.js */
+async function reopenHint(key,m){
   const isDir=key.startsWith('img:')&&m.type==='フォルダ';
-  const where=bm?`しおり「${bm.label}」の位置`:`前回の続き（${Math.round((m.progress||0)*100)}%）`;
-  const bl=!bm&&(m.bookmarks||[]).length?h('div',{class:'snip',style:'margin-top:10px;max-height:160px;overflow:auto'},...m.bookmarks.map(b=>h('div',{},'・'+b.label+(b.note?' — '+b.note:'')))):null;
-  const v=await modal({title:m.name,body:h('div',{},h('div',{class:'mbody'},`この本を読むには、${isDir?'同じフォルダ':'同じファイル'}をもう一度選んでください。${where}から開きます。`),bl),
+  const where=`前回の続き（${Math.round((m.progress||0)*100)}%）`;
+  const v=await modal({title:m.name,body:h('div',{},h('div',{class:'mbody'},`この本を読むには、${isDir?'同じフォルダ':'同じファイル'}をもう一度選んでください。${where}から開きます。`)),
     buttons:[{label:'閉じる',value:null},{label:isDir?'フォルダを選ぶ':'ファイルを選ぶ',primary:true,value:isDir?'d':'f'}]});
   if(v==='f')$('#fileIn').click();else if(v==='d')$('#dirIn').click();else App.pendingBm=null;
 }
@@ -1678,8 +1490,7 @@ const KEYS=[
   ['クリック','画面の左側・右側でページ送り'],
   ['ホイール','ページ送り（Ctrl+ホイールで拡大縮小）'],
   ['Home / End','最初・最後へ'],
-  ['B','しおりを追加・編集'],
-  ['T','目次・サムネイル・しおり一覧'],
+  ['T','目次パネルを開く・閉じる'],
   ['S / D','見開きの切り替え ／ 右綴じ・左綴じの切り替え'],
   ['W','表示サイズ（全体→幅→高さ）'],
   ['+ / − / 0','拡大・縮小・元に戻す（EPUBは文字サイズ）'],

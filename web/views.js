@@ -40,21 +40,14 @@ function renderHome(){
     const obs=new IntersectionObserver(es=>{for(const en of es)if(en.isIntersecting){obs.unobserve(en.target);loadCover(en.target._e,en.target)}},{root:$('#home'),rootMargin:'200px'});
     nw.replaceChildren(h('div',{class:'shelf'},ents.map(e=>shelfCard(e,obs))));
   }
-  // latest bookmarks
-  const mk=$('#homeMarks');
-  const marks=allBookmarks().sort((a,b)=>(b.b.t||0)-(a.b.t||0)).slice(0,5);
-  if(!marks.length)mk.replaceChildren(h('div',{class:'empty'},'しおりはまだありません。本を読みながら B キーで追加できます。'));
-  else mk.replaceChildren(...marks.map(it=>h('div',{class:'mk',onclick:()=>openBookmarkItem(it)},
-    setThumb(h('div',{class:'th0'}),it.key,it.meta,true),
-    h('div',{class:'tx'},h('b',{},it.b.label),h('span',{},(Folders.get(it.b.folder)?Folders.path(it.b.folder):'未分類')+(it.b.note?'　'+it.b.note:''))))));
   // records
   const box=$('#recent');
   $('#rcnt').textContent=books.length?`${books.length}冊`:'';
   box.replaceChildren(...books.slice(0,200).map(([key,m])=>h('div',{class:'card',title:m.name,onclick:()=>{App.pendingBm=null;reopenBook(key,m)}},
     h('div',{class:'nm'},m.name||'(無題)'),
-    h('div',{class:'meta'},h('span',{class:'badge'},m.type||''),h('span',{},`${Math.round((m.progress||0)*100)}%`),m.bookmarks&&m.bookmarks.length?h('span',{},`しおり ${m.bookmarks.length}`):null,h('span',{style:'margin-left:auto'},m.t?fmtDate(m.t):'')),
+    h('div',{class:'meta'},h('span',{class:'badge'},m.type||''),h('span',{},`${Math.round((m.progress||0)*100)}%`),h('span',{style:'margin-left:auto'},m.t?fmtDate(m.t):'')),
     h('div',{class:'bar-p'},h('i',{style:`width:${Math.round((m.progress||0)*100)}%`})),
-    h('button',{class:'x',title:'記録を削除',onclick:async e=>{e.stopPropagation();const ok=await modal({title:'記録を削除',body:h('div',{class:'mbody'},`「${m.name}」の読書位置としおりを削除します。ファイル自体は消えません。`),buttons:[{label:'キャンセル',value:null},{label:'削除',primary:true,value:true}]});if(ok){delete Store.data.books[key];Store.save();renderHome()}}},'✕'))));
+    h('button',{class:'x',title:'記録を削除',onclick:async e=>{e.stopPropagation();const ok=await modal({title:'記録を削除',body:h('div',{class:'mbody'},`「${m.name}」の読書位置を削除します。ファイル自体は消えません。`),buttons:[{label:'キャンセル',value:null},{label:'削除',primary:true,value:true}]});if(ok){delete Store.data.books[key];Store.save();renderHome()}}},'✕'))));
 }
 
 /* ---------- shelf ---------- */
@@ -164,81 +157,17 @@ $('#shelfPane').addEventListener('wheel',e=>{if(!e.ctrlKey)return;e.preventDefau
 // web: after picking a folder for the shelf, show the shelf screen
 {const o=ACTIONS.shelfAdd;ACTIONS.shelfAdd=async()=>{await o();if(document.body.dataset.view!=='shelf')showView('shelf')}}
 
-/* ---------- bookmarks ---------- */
-function renderBmView(){
-  const P=Store.data.prefs;const sel=P.bmSel||'all';
-  const collapsed=P.collapsed||(P.collapsed={});
-  const items=allBookmarks();
-  const inFolder=(it,id)=>{const f=it.b.folder&&Folders.get(it.b.folder)?it.b.folder:null;if(id==='all')return true;if(id==='none')return!f;return f===id||(f&&Folders.isInside(f,id))};
-  const dropZone=(el,target,label)=>{
-    el.addEventListener('dragover',e=>{if(!bmDrag)return;e.preventDefault();el.classList.add('over')});
-    el.addEventListener('dragleave',()=>el.classList.remove('over'));
-    el.addEventListener('drop',e=>{
-      if(!bmDrag)return;e.preventDefault();e.stopPropagation();el.classList.remove('over');const d=bmDrag;bmDrag=null;
-      if(d.type==='bm'){d.it.b.folder=target||null;toast(`「${label}」に移動しました`)}
-      else if(d.type==='folder'){const f=Folders.get(d.id);if(!f||f.id===target||(target&&Folders.isInside(target,f.id)))return;f.parent=target||null;toast(`「${f.name}」を「${label}」に移動しました`)}
-      Store.saveSoon();renderBmView();
-    });
-  };
-  const nav=[];
-  const top=(id,name,icon)=>{const el=h('div',{class:'tn'+(sel===id?' on':''),onclick:()=>{P.bmSel=id;Store.saveSoon();renderBmView()}},h('span',{class:'car'}),h('span',{class:'fi',html:svg(icon)}),h('span',{class:'nm'},name),h('span',{class:'c'},items.filter(it=>inFolder(it,id)).length||''));if(id==='none')dropZone(el,null,'未分類');nav.push(el)};
-  top('all','すべてのしおり','bmk');top('none','未分類','inbox');
-  const walk=(f,depth)=>{
-    const kids=Folders.children(f.id);const isC=!!collapsed[f.id];
-    const act=(label,title,fn)=>h('button',{title,onclick:async e=>{e.stopPropagation();if(await fn())renderBmView()}},label);
-    const el=h('div',{class:'tn'+(sel===f.id?' on':''),draggable:'true',title:Folders.path(f.id),style:`padding-left:${8+depth*14}px`,onclick:()=>{P.bmSel=f.id;Store.saveSoon();renderBmView()}},
-      h('span',{class:'car',onclick:e=>{if(!kids.length)return;e.stopPropagation();collapsed[f.id]=!isC;Store.saveSoon();renderBmView()}},kids.length?(isC?'▸':'▾'):''),
-      h('span',{class:'fi',html:svg('folder')}),h('span',{class:'nm'},f.name),h('span',{class:'c'},items.filter(it=>inFolder(it,f.id)).length||''),
-      h('span',{class:'ac'},act('＋','中にフォルダを作成',()=>createFolder(f.id)),act('✎','名前を変更',()=>renameFolder(f)),act('✕','フォルダを削除',async()=>{const ok=await deleteFolder(f);if(ok&&P.bmSel===f.id)P.bmSel='all';return ok})));
-    el.addEventListener('dragstart',e=>{bmDrag={type:'folder',id:f.id};e.dataTransfer.setData('text/plain',f.name);e.dataTransfer.effectAllowed='move'});
-    el.addEventListener('dragend',()=>setTimeout(()=>bmDrag=null,0));
-    dropZone(el,f.id,f.name);nav.push(el);
-    if(!isC)for(const c of kids)walk(c,depth+1);
-  };
-  for(const f of Folders.children(null))walk(f,0);
-  $('#bmTreeNav').replaceChildren(...nav);
-  // list
-  const q=(homeQuery||'').trim().toLowerCase();
-  let list=items.filter(it=>inFolder(it,sel));
-  if(q)list=list.filter(it=>[it.b.label,it.b.note,it.b.snippet,it.meta.name].some(s=>(s||'').toLowerCase().includes(q)));
-  $('#bmTitle').textContent=sel==='all'?'すべてのしおり':sel==='none'?'未分類':(Folders.get(sel)?Folders.path(sel):'すべてのしおり');
-  $('#bcnt').textContent=`${list.length}件`;
-  const itemEl=(it,showBook)=>{
-    const b=it.b;const fp=Folders.get(b.folder)?Folders.path(b.folder):'';
-    const el=h('div',{class:'bm',draggable:'true',onclick:()=>openBookmarkItem(it)},
-      h('div',{class:'l'},b.label),showBook?h('div',{class:'bk'},it.meta.name||''):null,
-      fp&&sel!==b.folder?h('div',{class:'fp'},'📁 '+fp):null,
-      b.snippet?h('div',{class:'s'},b.snippet):null,b.note?h('div',{class:'n'},b.note):null,
-      h('div',{class:'a'},h('span',{style:'flex:1;font-size:11px;color:var(--muted);align-self:center'},fmtDate(b.t)),
-        h('button',{onclick:async e=>{e.stopPropagation();await editBookmark(b,it.meta)}},'編集'),
-        h('button',{class:'danger',onclick:e=>{e.stopPropagation();deleteBookmark(b,it.meta)}},'削除')));
-    el.addEventListener('dragstart',e=>{bmDrag={type:'bm',it};e.dataTransfer.setData('text/plain',b.label);e.dataTransfer.effectAllowed='move';el.classList.add('dragging')});
-    el.addEventListener('dragend',()=>{el.classList.remove('dragging');setTimeout(()=>bmDrag=null,0)});
-    return el;
-  };
-  const box=$('#bmList');
-  if(!list.length){box.replaceChildren(h('div',{class:'empty'},q?'見つかりませんでした。':'このフォルダにしおりはありません。本を読みながら B キーで追加できます。'));return}
-  if($('#bmGroup').value==='date'){box.replaceChildren(...list.sort((a,b)=>(b.b.t||0)-(a.b.t||0)).map(it=>itemEl(it,true)));return}
-  const groups=new Map();
-  for(const it of list){if(!groups.has(it.key))groups.set(it.key,[]);groups.get(it.key).push(it)}
-  box.replaceChildren(...[...groups.values()].sort((a,b)=>natSort(a[0].meta.name||'',b[0].meta.name||'')).map(g=>h('div',{class:'bmg'},
-    h('div',{class:'gh',title:'この本を開く',onclick:()=>{App.pendingBm=null;if(App.cur&&App.cur.key===g[0].key)showView('reader');else reopenBook(g[0].key,g[0].meta)}},setThumb(h('div',{class:'th0'}),g[0].key,g[0].meta,true),h('b',{},g[0].meta.name||'(無題)'),h('span',{},`${g.length}件`)),
-    ...g.sort((a,b)=>posKey(a.b.pos)-posKey(b.b.pos)).map(it=>itemEl(it,false)))));
-}
-$('#homeQ').addEventListener('input',e=>{homeQuery=e.target.value;renderBmView()});
-$('#bmGroup').addEventListener('change',()=>renderBmView());
-
 /* ---------- settings, history, reset ---------- */
 ACTIONS.settings=()=>{
   const row=(title,desc,btn)=>h('div',{class:'setrow'},h('div',{},h('b',{},title),h('span',{},desc)),btn);
   const act=(label,fn,cls)=>h('button',{class:cls||null,onclick:()=>{closeModal(null);setTimeout(fn,0)}},label);
   const nBooks=Object.values(Store.data.books).filter(m=>m.t).length;
   const body=h('div',{},
-    row('読んだ本の履歴を消去',`「続きを読む」「読書の記録」と読んだ位置を消します（今 ${nBooks}冊）。しおりを残すか選べます`,act('履歴を消去…',()=>ACTIONS.clearHistory())),
-    row('データのバックアップ','読書記録・しおり・設定をテキストとしてコピーします',act('データをコピー',()=>exportData())),
-    row('データの復元','コピーしておいたテキストから読書記録・しおりを戻します',act('データを復元…',()=>importData())),
+    row('読んだ本の履歴を消去',`「続きを読む」「読書の記録」と読んだ位置を消します（今 ${nBooks}冊）`,act('履歴を消去…',()=>ACTIONS.clearHistory())),
+    row('データのバックアップ','読書記録・設定をテキストとしてコピーします',act('データをコピー',()=>exportData())),
+    row('データの復元','コピーしておいたテキストから読書記録・設定を戻します',act('データを復元…',()=>importData())),
     h('details',{class:'danger-zone'},h('summary',{},'詳細設定（初期化）'),
-      row('すべてを初期状態に戻す','本棚の登録、読書記録、しおりとフォルダを全部消して、インストール直後の状態にします。本のファイル自体は消えません',act('初期化…',()=>ACTIONS.resetAll(),'danger'))));
+      row('すべてを初期状態に戻す','本棚の登録、読書記録、メモ・赤シート、フォルダを全部消して、インストール直後の状態にします。本のファイル自体は消えません',act('初期化…',()=>ACTIONS.resetAll(),'danger'))));
   modal({title:'設定',body,wide:true,buttons:[{label:'閉じる',value:null}]});
 };
 exportData=async function(){
@@ -246,7 +175,7 @@ exportData=async function(){
   if(d.prefs){delete d.prefs.ai;delete d.prefs.tts}
   for(const m of Object.values(d.books)){delete m.thumb;delete m.ai}
   const txt=JSON.stringify(d);
-  try{await navigator.clipboard.writeText(txt);toast('読書記録・しおり・設定をコピーしました。メモ帳などに貼り付けて保存してください',4000)}
+  try{await navigator.clipboard.writeText(txt);toast('読書記録・設定をコピーしました。メモ帳などに貼り付けて保存してください',4000)}
   catch(e){const ta=h('textarea',{rows:8,readonly:true});ta.value=txt;modal({title:'データ',body:h('div',{class:'form'},h('div',{class:'hint'},'下のテキストをすべて選んでコピーし、保存してください。'),ta),wide:true})}
 };
 function forgetOpenBook(){
@@ -255,32 +184,26 @@ function forgetOpenBook(){
 }
 ACTIONS.clearHistory=async()=>{
   const all=Object.entries(Store.data.books);
-  const nRead=all.filter(([k,m])=>m.t).length,nMarks=all.reduce((a,[k,m])=>a+(m.bookmarks||[]).length,0);
-  const keepBm=h('input',{type:'checkbox'});keepBm.checked=true;
+  const nRead=all.filter(([k,m])=>m.t).length;
   const body=h('div',{class:'mbody'},
     h('div',{},`次の記録を消します（${nRead}冊）。`),
     h('ul',{class:'setlist'},h('li',{},'ホームの「続きを読む」と「読書の記録」'),h('li',{},'本ごとの読んだ位置・進み具合・表紙の控え'),h('li',{},'本棚の「最近読んだ順」の並びと読了の帯')),
-    nMarks?h('label',{class:'chk',style:'margin-top:10px'},keepBm,` しおり（${nMarks}件）は残す`):null,
     h('div',{class:'hint',style:'margin-top:8px'},'本のファイル、本棚に登録したフォルダ、設定は消えません。この操作は元に戻せません。'));
   const ok=await modal({title:'読んだ本の履歴を消去',body,buttons:[{label:'キャンセル',value:null},{label:'消去する',danger:true,value:true}]});
   if(!ok)return;
   forgetOpenBook();
-  const keep=nMarks&&keepBm.checked;
   for(const[k,m]of all){
     if(isNative)invoke('thumb_del',{key:'bk'+fnv(k)}).catch(()=>{});
-    if(keep&&m.bookmarks&&m.bookmarks.length){
-      Store.data.books[k]={name:m.name,type:m.type,bookmarks:m.bookmarks,opts:m.opts||{},path:m.path};
-    }else delete Store.data.books[k];
+    delete Store.data.books[k];
   }
-  if(!keep){Store.data.folders=Store.data.folders||[]}
   Store.save();showView('home');
-  toast(keep?'履歴を消去しました（しおりは残しています）':'履歴としおりを消去しました',3500);
+  toast('履歴を消去しました',3500);
 };
 ACTIONS.resetAll=async()=>{
   const inp=h('input',{type:'text',placeholder:'ここに「初期化」と入力',autocomplete:'off'});
   const body=h('div',{class:'mbody'},
     h('div',{},'次のものをすべて消して、インストール直後の状態に戻します。'),
-    h('ul',{class:'setlist'},h('li',{},'本棚に登録したフォルダと、表紙の控え'),h('li',{},'読書記録・読んだ位置'),h('li',{},'しおりとしおりのフォルダ'),h('li',{},'本のメモと暗記モードの赤シート'),h('li',{},'表示の設定（文字サイズ・背景色・表紙サイズなど）')),
+    h('ul',{class:'setlist'},h('li',{},'本棚に登録したフォルダと、表紙の控え'),h('li',{},'読書記録・読んだ位置'),h('li',{},'本のメモと暗記モードの赤シート'),h('li',{},'表示の設定（文字サイズ・背景色・表紙サイズなど）')),
     h('div',{class:'hint',style:'margin:8px 0'},'本のファイル自体は消えません。この操作は元に戻せません。必要なら先に「データをコピー」で控えを取ってください。'),
     h('label',{style:'display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)'},'確認のため「初期化」と入力してください',inp));
   const p=modal({title:'すべてを初期状態に戻す',body,buttons:[{label:'キャンセル',value:null},{label:'初期化する',danger:true,value:()=>inp.value.trim()==='初期化'?true:(toast('「初期化」と入力してください'),false)}]});

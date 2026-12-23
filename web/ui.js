@@ -84,7 +84,7 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
   const q=s=>grp.querySelector(s);
   const B={dir:$('#b-dir'),spread:$('#b-spread'),cover:$('#b-cover'),fit:$('#b-fit'),zoomOut:q('[data-act=zoomOut]'),zoomIn:q('[data-act=zoomIn]'),
     wm:$('#b-wm'),fontDown:q('[data-act=fontDown]'),fontUp:q('[data-act=fontUp]'),theme:$('#b-theme'),pn:$('#b-pn'),full:q('[data-act=full]'),help:q('[data-act=help]'),
-    bm:$('#b-bm'),panel:$('#b-panel'),study:$('#b-study'),ss:$('#b-ss')};
+    panel:$('#b-panel'),study:$('#b-study'),ss:$('#b-ss')};
   const right=h('div',{class:'ui-r'});
 
   // Aa 表示
@@ -126,12 +126,12 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
     mi(svg('gear'),'設定','データ・履歴の消去',null,()=>ACTIONS.settings())));
 
   // rebuild the right group in priority order; everything else goes to the menus
-  for(const b of[B.bm,B.panel])b&&b.classList.add('ic');
-  // the four used most stay on the bar: reading direction, spread, full screen, bookmark
+  for(const b of[B.panel])b&&b.classList.add('ic');
+  // the three used most stay on the bar: reading direction, spread, full screen
   if(B.spread){B.spread.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5z"/><path d="M12 6v13"/></svg><span class="hide-sm" style="margin-left:4px;font-size:12.5px">見開き</span>';B.spread.title='見開き表示（S）'}
   if(B.full){B.full.classList.add('ic');B.full.title='全画面（F）'}
   const sepEl=()=>h('span',{class:'sep'});
-  right.append(B.dir,B.spread,B.full,sepEl(),B.panel,B.bm,aaBtn,toolsBtn,moreBtn);
+  right.append(B.dir,B.spread,B.full,sepEl(),B.panel,aaBtn,toolsBtn,moreBtn);
   if(B.help)store.append(B.help);
   grp.replaceChildren(right);
   // close menus when the screen changes
@@ -158,8 +158,7 @@ const CMDS=[
   {g:'表示',l:'全画面',k:'F',a:'full',w:inReader,al:'フルスクリーン'},
   {g:'道具',l:'暗記モード（赤シート）',k:'H',a:'study',w:inReader,al:'あかシート 隠す かくす あんき 勉強'},
   {g:'道具',l:'自動送り（スライドショー）',k:'P',a:'slideshow',w:inReader,al:'じどう スライド'},
-  {g:'読む',l:'しおりを追加・編集',k:'B',a:'bm',w:inReader,al:'ブックマーク'},
-  {g:'読む',l:'目次・サムネイル・メモの一覧',k:'T',a:'panel',w:inReader,al:'もくじ パネル サイドバー'},
+  {g:'読む',l:'目次（左パネル）',k:'T',a:'panel',w:inReader,al:'もくじ パネル サイドバー'},
   {g:'読む',l:'ページを指定して移動',f:()=>$('#pos').click(),w:inReader,al:'ジャンプ ページ番号 移動'},
   {g:'読む',l:'次の本を開く',f:async()=>{const c=App.cur;const t=await siblingBook(c,1);t?openSibling(c,t):toast('このフォルダには次の本がありません',2500)},w:inReader,al:'つぎ 次の巻 続き'},
   {g:'読む',l:'前の本を開く',f:async()=>{const c=App.cur;const t=await siblingBook(c,-1);t?openSibling(c,t):toast('このフォルダには前の本がありません',2500)},w:inReader,al:'まえ 前の巻'},
@@ -169,7 +168,6 @@ const CMDS=[
   {g:'開く',l:'フォルダを開く',a:'folder',al:'画像 ひらく'},
   {g:'移動',l:'ホーム',a:'goHome',al:'はじめ'},
   {g:'移動',l:'本棚',a:'goShelf',al:'ほんだな ライブラリ'},
-  {g:'移動',l:'しおりの一覧',a:'goBms',al:'ブックマーク'},
   {g:'その他',l:'設定（データ・履歴の消去）',a:'settings',al:'せってい 初期化 バックアップ'},
   {g:'その他',l:'読書の履歴を消す',a:'clearHistory',al:'りれき'},
   {g:'その他',l:'操作方法（キーの一覧）',a:'help',al:'ヘルプ ショートカット'},

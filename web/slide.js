@@ -77,7 +77,7 @@ body.immersive #ssBar{opacity:.35}body.immersive #ssBar:hover{opacity:1}
     h('div',{class:'bar'},h('div',{id:'ssProg'})));
   $('#reader').append(bar);makeFloatDraggable(bar,'slide');
   const btn=h('button',{'data-act':'slideshow',id:'b-ss',title:'自動でページを進める（P）',html:SS_IC.show});
-  $('#b-bm').before(btn);
+  $('#b-panel').before(btn);
   ssRender();
 
   {const kf=e=>{

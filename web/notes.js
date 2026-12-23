@@ -54,6 +54,7 @@ function anUndoRedo(redo){
   if(r.kind==='reflow'){const ci=+String(e.p).slice(1);if(r.ci!==ci)r.load(ci,{f:0});else if(typeof hideRefresh==='function')hideRefresh()}
   else if(!r.spreads[r.si].includes(+e.p))r.goto(+e.p);
   else if(typeof hideRefresh==='function')hideRefresh();
+  if(window.refreshSide)refreshSide('list');
 }
 
 /* ---- right sidebar: simple memo textarea(s) for the current page / spread ---- */
@@ -93,6 +94,44 @@ function renderMemoPanel(c,body,force){
   }));
   body.replaceChildren(box);
 }
+function renderListPanel(c,body){
+  const d=AN.data.get(c.key);
+  if(!d){
+    body.replaceChildren(h('div',{class:'hint'},'読み込み中…'));
+    anLoad(c.key).then(()=>{if(App.cur===c&&window.refreshSide)refreshSide('list')});
+    return;
+  }
+  const r=c.reader;
+  const items=[];
+  if(r.kind==='pages'){
+    const cur=r.spreads[r.si]||[];
+    for(const[k,pg]of Object.entries(d.pages)){
+      if(!/^\d+$/.test(k))continue;
+      const p=+k,memo=(pg.memo||'').trim(),nh=(pg.hide||[]).length;
+      if(!memo&&!nh)continue;
+      items.push({sort:p,label:`p.${p+1}`,memo,nh,cur:cur.includes(p),go:()=>r.goto(p)});
+    }
+  }else{
+    const names=chapterList(r);
+    for(const[k,pg]of Object.entries(d.pages)){
+      if(!k.startsWith('c'))continue;
+      const ci=+k.slice(1),memo=(pg.memo||'').trim(),nh=(pg.hide||[]).length;
+      if(!memo&&!nh)continue;
+      const nm=names[ci];
+      items.push({sort:ci,label:nm?(nm.length>20?nm.slice(0,20)+'…':nm):`第${ci+1}部分`,memo,nh,cur:ci===r.ci,go:()=>r.load(ci,{f:0})});
+    }
+  }
+  items.sort((a,b)=>a.sort-b.sort);
+  if(!items.length){
+    body.replaceChildren(h('div',{class:'hint'},'この本にはまだメモや赤シートがありません。「メモ」タブで入力するか、H キーで暗記モードにしてドラッグで赤シートを作れます。'));
+    return;
+  }
+  body.replaceChildren(h('div',{class:'mlist'},items.map(it=>h('button',{class:'mlitem'+(it.cur?' cur':''),onclick:it.go},
+    h('div',{class:'mlh'},h('b',{},it.label),
+      it.memo?h('span',{class:'mltag memo'},'メモ'):null,
+      it.nh?h('span',{class:'mltag hide'},`赤シート ${it.nh}`):null),
+    it.memo?h('div',{class:'mlp'},it.memo.slice(0,120)):null))));
+}
 {
   document.head.append(h('style',{},`
 #rbody:has(.memobox){display:flex;flex-direction:column;overflow:hidden}
@@ -100,17 +139,27 @@ function renderMemoPanel(c,body,force){
 .memosec{display:flex;flex-direction:column;gap:5px;flex:1;min-height:0}
 .memohd{font-size:12px;font-weight:600;color:var(--accent);padding:0 2px;flex:none}
 .memota{flex:1;min-height:90px;resize:none;line-height:1.65;font-size:13px;padding:9px 10px}
+.mlist{display:flex;flex-direction:column;gap:6px}
+.mlitem{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#18181c}
+.mlitem:hover{border-color:#55555e}
+.mlitem.cur{border-color:var(--accent);background:#221e17}
+.mlh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mlh b{font-size:13px;color:var(--text)}
+.mltag{font-size:11px;padding:1px 6px;border-radius:5px}
+.mltag.memo{background:#2a251c;color:var(--accent);border:1px solid #4a3c22}
+.mltag.hide{background:#2b1919;color:#f0a49a;border:1px solid #5a2f2a}
+.mlp{font-size:12px;color:var(--muted);margin-top:4px;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.5}
 `));
   const origRP=renderPanel;
   renderPanel=function(tab=panelTab,body=$('#pbody')){
-    if(tab!=='notes')return origRP.call(this,tab,body);
-    const c=App.cur;if(!c||!body)return;
-    renderMemoPanel(c,body,false);
+    if(tab==='notes'){const c=App.cur;if(c&&body)renderMemoPanel(c,body,false);return}
+    if(tab==='list'){const c=App.cur;if(c&&body)renderListPanel(c,body);return}
+    return origRP.call(this,tab,body);
   };
   const origNav=afterNav;
   afterNav=function(){
     origNav();
-    if(App.cur&&window.refreshSide)refreshSide('notes');
+    if(App.cur&&window.refreshSide){refreshSide('notes');refreshSide('list')}
   };
   const origClose=closeReader;
   closeReader=function(t){const tb=t||App.cur;if(tb)anFlush(tb.key);origClose(t)};

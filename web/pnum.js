@@ -28,7 +28,7 @@ function pnUpdate(){
 {
   PN.layer=h('div',{id:'pnLayer'});$('#reader').append(PN.layer);
   const btn=h('button',{'data-act':'pageNums',id:'b-pn',title:'ページ番号を大きく表示（N）',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"/></svg>'});
-  $('#b-bm').before(btn);
+  $('#b-panel').before(btn);
   const sync=()=>btn.classList.toggle('on',pnOn());sync();
   ACTIONS.pageNums=()=>{Store.data.prefs.pageNums=!pnOn();Store.saveSoon();sync();pnUpdate();toast(pnOn()?'ページ番号を表示します':'ページ番号を隠しました',1200)};
   const origNav=afterNav;afterNav=function(){origNav();requestAnimationFrame(pnUpdate)};
