@@ -84,7 +84,7 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
   const q=s=>grp.querySelector(s);
   const B={dir:$('#b-dir'),spread:$('#b-spread'),cover:$('#b-cover'),fit:$('#b-fit'),zoomOut:q('[data-act=zoomOut]'),zoomIn:q('[data-act=zoomIn]'),
     wm:$('#b-wm'),fontDown:q('[data-act=fontDown]'),fontUp:q('[data-act=fontUp]'),theme:$('#b-theme'),pn:$('#b-pn'),full:q('[data-act=full]'),help:q('[data-act=help]'),
-    bm:$('#b-bm'),panel:$('#b-panel'),note:$('#b-note'),study:$('#b-study'),ss:$('#b-ss')};
+    bm:$('#b-bm'),panel:$('#b-panel'),study:$('#b-study'),ss:$('#b-ss')};
   const right=h('div',{class:'ui-r'});
 
   // Aa 表示
@@ -108,8 +108,8 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
   const oRT=refreshToolbar;refreshToolbar=function(){oRT.apply(this,arguments);syncAa()};
 
   // 道具
-  const toolsBtn=h('button',{class:'ui-txt ui-tools',title:'道具（書き込み・暗記・自動送り）'},'道具 ▾');
-  const TOOLS=[[B.note,'書き込み','付箋・ペン・マーカー（EPUBは文字を選ぶ）','M'],[B.study,'暗記モード','赤シートで隠して1つずつめくる','H'],[B.ss,'自動送り','秒数を決めてページを進める','P']].filter(t=>t[0]);
+  const toolsBtn=h('button',{class:'ui-txt ui-tools',title:'道具（暗記・自動送り）'},'道具 ▾');
+  const TOOLS=[[B.study,'暗記モード','赤シート（ドラッグで作成・クリックでめくる）','H'],[B.ss,'自動送り','秒数を決めてページを進める','P']].filter(t=>t[0]);
   const trows=TOOLS.map(([b,t,d,k])=>{const r=mi(b.innerHTML,t,d,k,()=>b.click());r._b=b;return r});
   const tp=h('div',{},h('div',{class:'mh'},'道具'),...trows);
   const syncTools=()=>{let any=false;for(const r of trows){const on=r._b.classList.contains('on');r.classList.toggle('on',on);any=any||on}toolsBtn.classList.toggle('on',any)};
@@ -156,7 +156,6 @@ const CMDS=[
   {g:'表示',l:'背景色の切り替え',a:'theme',w:()=>kindIs('reflow'),al:'テーマ セピア ダーク 黒 夜'},
   {g:'表示',l:'ページ番号を大きく表示',k:'N',a:'pageNums',w:inReader,al:'ばんごう ページ数'},
   {g:'表示',l:'全画面',k:'F',a:'full',w:inReader,al:'フルスクリーン'},
-  {g:'道具',l:'書き込み（付箋・ペン・マーカー）',k:'M',a:'notes',w:inReader,al:'メモ ふせん ペン 蛍光ペン マーカー 手書き'},
   {g:'道具',l:'暗記モード（赤シート）',k:'H',a:'study',w:inReader,al:'あかシート 隠す かくす あんき 勉強'},
   {g:'道具',l:'自動送り（スライドショー）',k:'P',a:'slideshow',w:inReader,al:'じどう スライド'},
   {g:'読む',l:'しおりを追加・編集',k:'B',a:'bm',w:inReader,al:'ブックマーク'},

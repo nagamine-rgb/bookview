@@ -280,7 +280,7 @@ ACTIONS.resetAll=async()=>{
   const inp=h('input',{type:'text',placeholder:'ここに「初期化」と入力',autocomplete:'off'});
   const body=h('div',{class:'mbody'},
     h('div',{},'次のものをすべて消して、インストール直後の状態に戻します。'),
-    h('ul',{class:'setlist'},h('li',{},'本棚に登録したフォルダと、表紙の控え'),h('li',{},'読書記録・読んだ位置'),h('li',{},'しおりとしおりのフォルダ'),h('li',{},'本に書き込んだ付箋と手書きのメモ'),h('li',{},'表示の設定（文字サイズ・背景色・表紙サイズなど）')),
+    h('ul',{class:'setlist'},h('li',{},'本棚に登録したフォルダと、表紙の控え'),h('li',{},'読書記録・読んだ位置'),h('li',{},'しおりとしおりのフォルダ'),h('li',{},'本のメモと暗記モードの赤シート'),h('li',{},'表示の設定（文字サイズ・背景色・表紙サイズなど）')),
     h('div',{class:'hint',style:'margin:8px 0'},'本のファイル自体は消えません。この操作は元に戻せません。必要なら先に「データをコピー」で控えを取ってください。'),
     h('label',{style:'display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)'},'確認のため「初期化」と入力してください',inp));
   const p=modal({title:'すべてを初期状態に戻す',body,buttons:[{label:'キャンセル',value:null},{label:'初期化する',danger:true,value:()=>inp.value.trim()==='初期化'?true:(toast('「初期化」と入力してください'),false)}]});

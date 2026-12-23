@@ -231,7 +231,7 @@ ACTIONS.rpanel=()=>{if(!$('#rpanel').hidden)rightClose();else rightOpen(pickRigh
 CMDS.push(
   {g:'読む',l:'本棚（左パネル）',f:()=>{panelTab='shelf';P_().leftTab='shelf';togglePanel(true)},w:inReader,al:'ほんだな フォルダ エクスプローラー'},
   {g:'読む',l:'しおりの一覧（右パネル）',f:()=>rightOpen('bms'),w:inReader,al:'ブックマーク'},
-  {g:'読む',l:'メモの一覧（右パネル）',f:()=>rightOpen('notes'),w:inReader,al:'付箋 マーカー 赤シート 書き込み'},
+  {g:'読む',l:'メモ（右パネル）',f:()=>rightOpen('notes'),w:inReader,al:'メモ ノート 書き込み'},
   {g:'読む',l:'右パネル（しおり・メモ）',f:()=>ACTIONS.rpanel(),w:inReader,al:'サイドバー'});
 {const c=CMDS.find(x=>x.a==='panel');if(c){c.l='左パネル（本棚・サムネイル・目次）';c.al='もくじ サムネイル パネル サイドバー'}}
 
