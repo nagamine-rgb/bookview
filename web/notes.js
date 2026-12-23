@@ -126,6 +126,16 @@ function renderMemoPanel(c,body,force){
   }));
   body.replaceChildren(box);
 }
+function renderBookMemoPanel(c,body){
+  const ta=h('textarea',{class:'memota',placeholder:'この本全体のメモ・感想を入力…','aria-label':'この本全体のメモ・感想'});
+  ta.value=(c.meta&&c.meta.bookMemo)||'';
+  ta.addEventListener('input',()=>{
+    c.meta.bookMemo=ta.value;
+    Store.saveSoon([c.key]);
+  });
+  ta.addEventListener('keydown',e=>{e.stopPropagation()});
+  body.replaceChildren(h('div',{class:'memobox'},h('div',{class:'memosec'},h('div',{class:'memohd'},'この本のメモ・感想（自動保存）'),ta)));
+}
 function renderListPanel(c,body){
   const d=AN.data.get(c.key);
   if(!d){
@@ -172,19 +182,20 @@ function renderListPanel(c,body){
 .memohd{font-size:12px;font-weight:600;color:var(--accent);padding:0 2px;flex:none}
 .memota{flex:1;min-height:90px;resize:none;line-height:1.65;font-size:13px;padding:9px 10px}
 .mlist{display:flex;flex-direction:column;gap:6px}
-.mlitem{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#18181c}
-.mlitem:hover{border-color:#55555e}
-.mlitem.cur{border-color:var(--accent);background:#221e17}
+.mlitem{all:unset;box-sizing:border-box;display:block;width:100%;cursor:pointer;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.mlitem:hover{border-color:var(--muted)}
+.mlitem.cur{border-color:var(--accent);background:var(--accent-bg)}
 .mlh{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .mlh b{font-size:13px;color:var(--text)}
 .mltag{font-size:11px;padding:1px 6px;border-radius:5px}
-.mltag.memo{background:#2a251c;color:var(--accent);border:1px solid #4a3c22}
-.mltag.hide{background:#2b1919;color:#f0a49a;border:1px solid #5a2f2a}
+.mltag.memo{background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent-bd)}
+.mltag.hide{background:rgba(217,48,48,.14);color:var(--danger);border:1px solid rgba(217,48,48,.35)}
 .mlp{font-size:12px;color:var(--muted);margin-top:4px;white-space:pre-wrap;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.5}
 `));
   const origRP=renderPanel;
   renderPanel=function(tab=panelTab,body=$('#pbody')){
     if(tab==='notes'){const c=App.cur;if(c&&body)renderMemoPanel(c,body,false);return}
+    if(tab==='book'){const c=App.cur;if(c&&body)renderBookMemoPanel(c,body);return}
     if(tab==='list'){const c=App.cur;if(c&&body)renderListPanel(c,body);return}
     return origRP.call(this,tab,body);
   };

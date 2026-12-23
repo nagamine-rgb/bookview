@@ -1,11 +1,46 @@
 'use strict';
-/* Simple red-sheet study mode:
+/* Simple study filter mode:
    - Toggle ON/OFF with H or the toolbar button (remembered per book).
-   - When ON: drag on the page to draw a red rectangle; click a rectangle to reveal/re-hide; right-click to delete (Ctrl+Z to undo).
-   - When OFF: existing rectangles show as faint red dashed outlines. */
-const HIDE_RED='#d93030';
+   - Color is configurable from Settings (red / white / black / green / blue) and applies immediately to all existing filters.
+   - When ON: drag on the page to draw a rectangle; click a rectangle to reveal/re-hide; right-click to delete (Ctrl+Z to undo).
+   - When OFF: existing rectangles show as dashed outlines. */
+const HIDE_COLORS={
+  red:  {name:'赤', bg:'#d93030', hover:'#e34747', bd:'#b82020', dash:'rgba(217,48,48,.65)', draw:'rgba(217,48,48,.35)', rev:'rgba(217,48,48,.14)'},
+  white:{name:'白', bg:'#ffffff', hover:'#f2f2f2', bd:'#8c8c96', dash:'rgba(130,130,145,.8)', draw:'rgba(255,255,255,.55)', rev:'rgba(160,160,175,.18)'},
+  black:{name:'黒', bg:'#141418', hover:'#24242b', bd:'#555562', dash:'rgba(120,120,135,.75)', draw:'rgba(20,20,24,.45)', rev:'rgba(120,120,135,.18)'},
+  green:{name:'緑', bg:'#248f48', hover:'#2ea355', bd:'#1b6e37', dash:'rgba(36,143,72,.65)', draw:'rgba(36,143,72,.35)', rev:'rgba(36,143,72,.14)'},
+  blue: {name:'青', bg:'#2a64c8', hover:'#3774de', bd:'#1f4d9c', dash:'rgba(42,100,200,.65)', draw:'rgba(42,100,200,.35)', rev:'rgba(42,100,200,.14)'},
+};
 const HL_MAX=3000;
 const hideNewId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function hideColorKey(){const k=Store.data.prefs.hideColor;return HIDE_COLORS[k]?k:'red'}
+function hideColorObj(){return HIDE_COLORS[hideColorKey()]}
+function reflowHideCss(c){return `
+mark.bvhide{background:transparent!important;color:inherit!important;border-bottom:1.5px dashed ${c.dash};padding:0 1px;border-radius:2px}
+html.bvstudy mark.bvhide{cursor:pointer}
+html.bvstudy mark.bvhide.cov{background:${c.bg}!important;color:transparent!important;-webkit-text-fill-color:transparent;border-bottom-color:transparent;box-shadow:0 0 0 1px ${c.bd}}
+html.bvstudy mark.bvhide.cov *{color:transparent!important;-webkit-text-fill-color:transparent}
+html.bvstudy ruby:has(mark.bvhide.cov) rt{visibility:hidden}
+html.bvstudy mark.bvhide:not(.cov){background:${c.rev}!important}
+`}
+function applyHideColor(){
+  const c=hideColorObj(),r=document.documentElement.style;
+  r.setProperty('--hide-bg',c.bg);
+  r.setProperty('--hide-hover',c.hover);
+  r.setProperty('--hide-bd',c.bd);
+  r.setProperty('--hide-dash',c.dash);
+  r.setProperty('--hide-draw',c.draw);
+  // update any open reflow iframe immediately
+  for(const t of App.tabs||[]){
+    const doc=t.reader&&t.reader.doc;
+    const st=doc&&doc.getElementById('bvhidecss');
+    if(st)st.textContent=reflowHideCss(c);
+  }
+}
+window.HIDE_COLORS=HIDE_COLORS;
+window.hideColorKey=hideColorKey;
+window.applyHideColor=applyHideColor;
+
 function hideItems(k,key,create){
   const d=AN.data.get(k);if(!d)return null;
   let pg=d.pages[key];
@@ -77,7 +112,6 @@ function wireHideDraw(L){
       if(box)box.remove();
       const moved=Math.abs(ev.clientX-sx)+Math.abs(ev.clientY-sy);
       if(moved<6){
-        // plain click on empty area: keep normal page-turn click zones working
         const st=App.cur&&App.cur.stage;
         if(st){const sr=st.getBoundingClientRect(),fx=(ev.clientX-sr.left)/sr.width;if(fx<0.3)goLeft();else if(fx>0.7)goRight()}
         if(typeof footShow==='function')footShow();
@@ -179,14 +213,9 @@ function hideRenderReflow(force){
   hideWireReflow(doc);
   const d=AN.data.get(c.key);
   if(!d){anLoad(c.key).then(()=>{if(App.cur===c)hideRenderReflow(true)});return}
-  if(!doc.getElementById('bvhidecss'))doc.head.append(Object.assign(doc.createElement('style'),{id:'bvhidecss',textContent:`
-mark.bvhide{background:transparent!important;color:inherit!important;border-bottom:1.5px dashed rgba(217,48,48,.55);padding:0 1px;border-radius:2px}
-html.bvstudy mark.bvhide{cursor:pointer}
-html.bvstudy mark.bvhide.cov{background:${HIDE_RED}!important;color:transparent!important;-webkit-text-fill-color:transparent;border-bottom-color:transparent;box-shadow:0 0 0 1px ${HIDE_RED}}
-html.bvstudy mark.bvhide.cov *{color:transparent!important;-webkit-text-fill-color:transparent}
-html.bvstudy ruby:has(mark.bvhide.cov) rt{visibility:hidden}
-html.bvstudy mark.bvhide:not(.cov){background:rgba(217,48,48,.12)!important}
-`}));
+  let st=doc.getElementById('bvhidecss');
+  if(!st){st=doc.createElement('style');st.id='bvhidecss';doc.head.append(st)}
+  st.textContent=reflowHideCss(hideColorObj());
   doc.documentElement.classList.toggle('bvstudy',AN.study);
   if(!force&&doc._hideDone){
     doc.querySelectorAll('mark.bvhide').forEach(m=>m.classList.toggle('cov',AN.study&&!AN.rev.has(m.dataset.id)));
@@ -226,13 +255,14 @@ ACTIONS.study=()=>stSet(!AN.study);
 .anl{position:absolute;pointer-events:none;z-index:2}
 .anl.on{pointer-events:auto;cursor:crosshair}
 body.stmode #stages .stagebox.pages{cursor:default}
-.anhide{position:absolute;box-sizing:border-box;border:1.5px dashed rgba(217,48,48,.55);border-radius:3px;pointer-events:none}
+.anhide{position:absolute;box-sizing:border-box;border:1.5px dashed var(--hide-dash,rgba(217,48,48,.65));border-radius:3px;pointer-events:none}
 .anhide.live{pointer-events:auto;cursor:pointer}
-.anhide.cov{background:${HIDE_RED};border:1px solid #b82020;box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 1px 3px #0004}
-.anhide.cov:hover{background:#e04444}
-.anhide.drawing{background:rgba(217,48,48,.35);border:1.5px solid ${HIDE_RED}}
+.anhide.cov{background:var(--hide-bg,#d93030);border:1px solid var(--hide-bd,#b82020);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16),0 1px 3px #0004}
+.anhide.cov:hover{background:var(--hide-hover,#e34747)}
+.anhide.drawing{background:var(--hide-draw,rgba(217,48,48,.35));border:1.5px solid var(--hide-bd,#b82020)}
 `));
-  const btn=h('button',{'data-act':'study',id:'b-study',title:'暗記モード（H）：ドラッグで赤シート作成・クリックでめくる・右クリックで削除',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="6" y="9" width="7" height="2.6" rx=".6" fill="#d93030" stroke="none"/><rect x="6" y="13" width="11" height="2.6" rx=".6" fill="#d93030" stroke="none"/></svg>'});
+  applyHideColor();
+  const btn=h('button',{'data-act':'study',id:'b-study',title:'暗記モード（H）：ドラッグでフィルター作成・クリックでめくる・右クリックで削除（色は設定で変更）',html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2.5"/></svg>'});
   ($('#b-ss')||$('#b-panel')).before(btn);
   const kf=e=>{
     if(document.body.dataset.view!=='reader'||!$('#modal').hidden||e.isComposing)return;
@@ -246,7 +276,7 @@ body.stmode #stages .stagebox.pages{cursor:default}
     if(e.key==='h'||e.key==='H'){e.preventDefault();ACTIONS.study()}
   };
   document.addEventListener('keydown',kf,true);extraKeys.push(kf);
-  KEYS.push(['H','暗記モード（赤シート）のオン・オフ（ドラッグで作成・クリックでめくる・右クリックで削除・Ctrl+Z で元に戻す）']);
+  KEYS.push(['H','暗記モードのオン・オフ（ドラッグで作成・クリックでめくる・右クリックで削除・Ctrl+Z で元に戻す）']);
 
   const origNav=afterNav;afterNav=function(){origNav();const c=App.cur;if(!c)return;if(c.reader.kind==='pages')hideRenderPages();else hideRenderReflow(false)};
   const origStart=startReader;startReader=async function(){const r=await origStart.apply(this,arguments);syncStudyForBook();hideRefresh();return r};

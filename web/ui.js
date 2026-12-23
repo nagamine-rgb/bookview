@@ -25,10 +25,10 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
 #bar .ui-r{display:flex;align-items:center;gap:2px;flex:none}
 #bar .ui-r>button{min-width:30px;padding:5px 7px;font-size:12.5px}
 #bar .ui-r>button.ic{padding:5px 6px}
-#bar #b-study.on{background:#3a1c1c;border-color:#8a3636;color:#ff8a80}
-#bar button.open{background:#2a2a30}
+#bar #b-study.on{background:var(--accent-bg);border-color:var(--accent-bd);color:var(--accent)}
+#bar button.open{background:var(--hover)}
 #b-plus{min-width:28px;font-size:17px;line-height:1;padding:3px 7px;color:var(--muted)}
-.uimenu{position:fixed;z-index:70;background:rgba(28,28,33,.99);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 36px #000b;padding:6px;font-size:13px;color:#e8e4dc;min-width:220px}
+.uimenu{position:fixed;z-index:70;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 36px #0006;padding:6px;font-size:13px;color:var(--text);min-width:220px}
 .uimenu .mh{font-size:11px;color:var(--muted);padding:6px 8px 4px}
 .uimenu .mrow{display:flex;align-items:center;gap:8px;padding:5px 8px;min-height:34px;border-radius:8px}
 .uimenu .mrow:hover{background:#ffffff08}
@@ -39,25 +39,25 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
 .uimenu .mrow button svg{width:15px;height:15px;vertical-align:-2px}
 .uimenu .mrow button.on{background:var(--accent);color:#1a1510;border-color:var(--accent)}
 .uimenu .mi{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:8px;cursor:pointer}
-.uimenu .mi:hover,.uimenu .mi.sel{background:#ffffff10}
-.uimenu .mi .ico{width:18px;height:18px;display:inline-flex;color:#cfcac0}
+.uimenu .mi:hover,.uimenu .mi.sel{background:var(--hover)}
+.uimenu .mi .ico{width:18px;height:18px;display:inline-flex;color:var(--muted)}
 .uimenu .mi .ico svg{width:18px;height:18px}
 .uimenu .mi .t{flex:1}
 .uimenu .mi .d{display:block;font-size:11px;color:var(--muted);margin-top:1px}
-.uimenu .mi kbd,.cmdk kbd{font:11px/1 ui-monospace,monospace;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:3px 5px;background:#18181c}
+.uimenu .mi kbd,.cmdk kbd{font:11px/1 ui-monospace,monospace;color:var(--muted);border:1px solid var(--line);border-radius:4px;padding:3px 5px;background:var(--input)}
 .uimenu .mi.on .t{color:var(--accent)}
 .uimenu .mi.on .ico{color:var(--accent)}
 .uimenu .mi.on .t::after{content:" ・使用中";font-size:11px}
 .uimenu hr{border:0;border-top:1px solid var(--line);margin:5px 4px}
 .hidden-store{display:none!important}
 .cmdk-ov{position:fixed;inset:0;z-index:80;background:#0007;display:flex;justify-content:center;align-items:flex-start;padding-top:12vh}
-.cmdk{width:min(560px,calc(100% - 32px));background:rgba(28,28,33,.99);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px #000c;overflow:hidden;display:flex;flex-direction:column;max-height:70vh}
+.cmdk{width:min(560px,calc(100% - 32px));background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 20px 60px #0008;overflow:hidden;display:flex;flex-direction:column;max-height:70vh}
 .cmdk input{border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;font-size:15px;padding:14px 16px;outline:none}
 .cmdk .cl{overflow:auto;padding:6px}
 .cmdk .ci{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:8px;cursor:pointer;font-size:13.5px}
 .cmdk .ci .t{flex:1}
 .cmdk .ci .g{font-size:11px;color:var(--muted)}
-.cmdk .ci.sel{background:#3a2f20;color:#fff}
+.cmdk .ci.sel{background:var(--accent-bg);color:var(--accent)}
 .cmdk .empty{padding:18px;color:var(--muted);font-size:13px;text-align:center}
 .cmdk .ft{font-size:11px;color:var(--muted);padding:7px 12px;border-top:1px solid var(--line)}
 `));

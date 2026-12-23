@@ -8,19 +8,35 @@
 :root{
   --bg:#121214; --bar:#1a1a1d; --panel:#1d1d21; --line:#2b2b31; --hover:#26262c;
   --text:#e9e6df; --muted:#9b978d; --accent:#e3a857; --accent-ink:#1a1408; --danger:#e0675a;
+  --accent-bg:#2f2a20; --accent-bd:#5a4726; --input:#131316; --card:#18181c; --stage:#0d0d0f;
   --font:"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Meiryo",system-ui,sans-serif;
+}
+body[data-ui-theme="light"]{
+  --bg:#f4f4f6; --bar:#ffffff; --panel:#fafafa; --line:#dcdce2; --hover:#ebebef;
+  --text:#1d1d21; --muted:#63636e; --accent:#b86e14; --accent-ink:#ffffff; --danger:#c93d32;
+  --accent-bg:#fdf0dc; --accent-bd:#e2b97e; --input:#ffffff; --card:#ffffff; --stage:#e4e4e9;
+}
+body[data-ui-theme="sepia"]{
+  --bg:#f3ead8; --bar:#faf3e6; --panel:#f7efdf; --line:#dfd2ba; --hover:#ebe0ca;
+  --text:#32281c; --muted:#786752; --accent:#9e5c16; --accent-ink:#ffffff; --danger:#b83d30;
+  --accent-bg:#efe0c4; --accent-bd:#cfb080; --input:#fdf9f0; --card:#faf4e8; --stage:#e6dac4;
+}
+body[data-ui-theme="slate"]{
+  --bg:#141a22; --bar:#1b232e; --panel:#1f2936; --line:#2e3b4c; --hover:#273445;
+  --text:#e6edf5; --muted:#8fa1b5; --accent:#5aa8f5; --accent-ink:#0b1724; --danger:#e86b60;
+  --accent-bg:#1e344d; --accent-bd:#365e8a; --input:#141b24; --card:#1a222d; --stage:#0f141b;
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.5 var(--font);overflow:hidden}
 button{font:inherit;color:inherit;background:none;border:1px solid transparent;border-radius:7px;padding:5px 9px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
 button:hover{background:var(--hover)}
 button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-button.on{background:#2f2a20;border-color:#5a4726;color:var(--accent)}
+button.on{background:var(--accent-bg);border-color:var(--accent-bd);color:var(--accent)}
 button.primary{background:var(--accent);color:var(--accent-ink);font-weight:600}
 button.primary:hover{filter:brightness(1.08)}
 button.danger{color:var(--danger)}
 button svg{width:18px;height:18px;flex:none}
-input[type=text],input[type=number],textarea{font:inherit;color:var(--text);background:#131316;border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%}
+input[type=text],input[type=number],textarea{font:inherit;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%}
 textarea{resize:vertical}
 [hidden]{display:none!important}
 
@@ -123,12 +139,12 @@ body.dragover #drop,body.dragover .stagebox{border-color:var(--accent);backgroun
 .bm .bk{font-size:11px;color:var(--accent);margin-top:2px}
 .bm.dragging{opacity:.4}
 .bmhome{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;max-height:520px;overflow:auto}
-select.sel{font:inherit;color:var(--text);background:#131316;border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%}
+select.sel{font:inherit;color:var(--text);background:var(--input);border:1px solid var(--line);border-radius:7px;padding:7px 9px;width:100%}
 .form label input+input,.form label select+input{margin-top:6px}
 .hint{font-size:12px;color:var(--muted);padding:6px 4px;line-height:1.6}
 
 #stages{flex:1;min-width:0;position:relative;display:flex}
-.stagebox{flex:1;min-width:0;position:relative;overflow:auto;background:#0d0d0f;outline:none;border:2px solid transparent}
+.stagebox{flex:1;min-width:0;position:relative;overflow:auto;background:var(--stage);outline:none;border:2px solid transparent}
 .stagebox.pages{display:flex;user-select:none;-webkit-user-select:none}
 .stagebox.pages .spread{margin:auto;display:flex;align-items:center}
 .stagebox .pg{display:block;flex:none;background:#fff}
@@ -170,7 +186,7 @@ body.hasShelf #drop h1{font-size:15px;margin:0}body.hasShelf #drop p,body.hasShe
 /* main tabs & views */
 .tabs-main{display:flex;gap:2px;align-items:center}
 .tabs-main>button,.readtab>button:first-child{padding:6px 11px}
-.tabs-main button.on{background:#2f2a20;color:var(--accent);border-color:#5a4726}
+.tabs-main button.on{background:var(--accent-bg);color:var(--accent);border-color:var(--accent-bd)}
 .readtab{display:flex;align-items:center;margin-left:6px;border:1px solid var(--line);border-radius:8px;max-width:260px}
 .readtab>button:first-child{border:0;min-width:0}
 .readtab .rt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
@@ -178,10 +194,10 @@ body.hasShelf #drop h1{font-size:15px;margin:0}body.hasShelf #drop p,body.hasShe
 .spacer{flex:1}
 #title{visibility:hidden;min-width:8px}
 .btabs{display:flex;gap:2px;margin-left:6px;min-width:0;overflow:hidden}
-.btab{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:3px 4px 3px 9px;max-width:190px;min-width:70px;cursor:pointer;user-select:none;color:#d6d2c9;font-size:13px}
+.btab{display:flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:8px;padding:3px 4px 3px 9px;max-width:190px;min-width:70px;cursor:pointer;user-select:none;color:var(--text);font-size:13px}
 .btab:hover{background:var(--hover)}
-.btab.cur{border-color:#5a4726}
-.btab.on{background:#2f2a20;color:var(--accent)}
+.btab.cur{border-color:var(--accent-bd)}
+.btab.on{background:var(--accent-bg);color:var(--accent)}
 .btab.over{border-color:var(--accent);border-style:dashed}
 .btab.dragging{opacity:.4}
 .btab .bi{display:flex;flex:none}.btab .bi svg{width:15px;height:15px}
@@ -234,13 +250,13 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
 .split{display:flex}
 .split .side{width:270px;flex:none;background:var(--bar);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
 .sidehead{display:flex;align-items:center;padding:12px 12px 8px;font-size:12px;color:var(--muted);font-weight:600}
-.sidehead button{margin-left:auto;font-size:12px;border-color:var(--line);color:#d6d2c9;padding:3px 8px}
+.sidehead button{margin-left:auto;font-size:12px;border-color:var(--line);color:var(--text);padding:3px 8px}
 #shelfTree,#favTree{flex:1;overflow:auto;padding:0 8px 8px}
 .sidefoot{padding:10px 14px;font-size:11px;color:var(--muted);line-height:1.6;border-top:1px solid var(--line)}
-.tn{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:1px dashed transparent;border-radius:7px;padding:6px 8px;font-size:13px;cursor:pointer;color:#d6d2c9;user-select:none}
+.tn{display:flex;align-items:center;gap:6px;width:100%;text-align:left;border:1px dashed transparent;border-radius:7px;padding:6px 8px;font-size:13px;cursor:pointer;color:var(--text);user-select:none}
 .tn:hover{background:var(--hover)}
-.tn.on{background:#2f2a20;color:var(--accent)}
-.tn.over{border-color:var(--accent);background:#2f2a20}
+.tn.on{background:var(--accent-bg);color:var(--accent)}
+.tn.over{border-color:var(--accent);background:var(--accent-bg)}
 .tn .car{width:12px;flex:none;color:var(--muted);font-size:10px;text-align:center}
 .tn .fi{display:flex;flex:none}.tn .fi svg{width:16px;height:16px}
 .tn .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -270,15 +286,41 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
 .book .cv .favbtn:hover{transform:scale(1.08);border-color:var(--accent);color:var(--accent)}
 .book .cv .favbtn svg{width:14px;height:14px}
 .book.dragging{opacity:.4}
+.book.sel .cv{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent),0 4px 14px #0004}
 .fchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
 .fchips button{font-size:12.5px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
-.fchips button.on{background:#2f2a20;border-color:#5a4726;color:var(--accent)}
+.fchips button.on{background:var(--accent-bg);border-color:var(--accent-bd);color:var(--accent)}
+.dresize{width:5px;cursor:col-resize;background:var(--line);flex:none}
+.dresize:hover{background:var(--accent)}
+.detail{width:300px;flex:none;background:var(--panel);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0;overflow:auto;padding:14px}
+.detail .dempty{color:var(--muted);font-size:13px;margin:auto;text-align:center;line-height:1.8;padding:12px}
+.detail .dtop{display:flex;gap:12px;align-items:flex-start}
+.detail .dcv{width:76px;aspect-ratio:7/10;border-radius:6px;overflow:hidden;border:1px solid var(--line);background:var(--card);flex:none;display:flex;align-items:center;justify-content:center;font-size:11px;color:var(--muted)}
+.detail .dcv img{width:100%;height:100%;object-fit:cover;display:block}
+.detail .dinfo{flex:1;min-width:0}
+.detail .dtitle{font-weight:700;font-size:14px;line-height:1.45;word-break:break-word}
+.detail .dmeta{font-size:12px;color:var(--muted);margin-top:4px}
+.detail .dacts{display:flex;gap:6px;margin-top:12px;flex-wrap:wrap}
+.detail .dacts button{border-color:var(--line);font-size:12.5px;padding:6px 12px}
+.detail .dacts button.primary{flex:1;justify-content:center;border-color:transparent}
+.detail .dsec{margin-top:16px;display:flex;flex-direction:column;gap:6px}
+.detail .dsec.grow{flex:1;min-height:180px}
+.detail .dsec h3{margin:0;font-size:12px;color:var(--muted);display:flex;align-items:center;justify-content:space-between}
+.detail .dsec h3 button{font-size:11px;padding:2px 7px;border-color:var(--line)}
+.detail .dtags{display:flex;flex-direction:column;gap:4px;max-height:150px;overflow:auto}
+.detail .dtags label{display:flex;align-items:center;gap:7px;font-size:13px;padding:3px 6px;border-radius:6px;cursor:pointer}
+.detail .dtags label:hover{background:var(--hover)}
+.detail .dmemo{flex:1;min-height:140px;resize:none;line-height:1.65;font-size:13px}
+.swrow{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.swrow button{border-color:var(--line);font-size:12px;padding:5px 10px;gap:6px}
+.swrow button.on{background:var(--accent-bg);border-color:var(--accent-bd);color:var(--accent)}
+.swdot{width:13px;height:13px;border-radius:3px;border:1px solid rgba(128,128,128,.55);display:inline-block;flex:none}
 .hnotes{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
 .hnotes .mk{margin-bottom:0}
 .hnotes .mk .tags{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
 .hnotes .mk .tag{font-size:10.5px;padding:1px 6px;border-radius:5px}
-.hnotes .mk .tag.memo{background:#2a251c;color:var(--accent);border:1px solid #4a3c22}
-.hnotes .mk .tag.hide{background:#2b1919;color:#f0a49a;border:1px solid #5a2f2a}
+.hnotes .mk .tag.memo{background:var(--accent-bg);color:var(--accent);border:1px solid var(--accent-bd)}
+.hnotes .mk .tag.hide{background:rgba(217,48,48,.14);color:var(--danger);border:1px solid rgba(217,48,48,.35)}
 .bmg{margin-bottom:18px}
 .bmg .gh{display:flex;align-items:center;gap:10px;margin-bottom:8px;cursor:pointer}
 .bmg .gh .th0{width:26px;height:36px;border-radius:4px;background:#2a2a30 center/cover no-repeat;flex:none}
@@ -292,7 +334,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
 #modal .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;width:min(440px,100%);max-height:86vh;overflow:auto;box-shadow:0 20px 60px #000a}
 #modal .box.wide{width:min(620px,100%)}
 #modal h2{margin:0 0 12px;font-size:16px}
-.mbody{color:#d6d2c9;line-height:1.7}
+.mbody{color:var(--text);line-height:1.7}
 .mbtns{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
 .mbtns button{border-color:var(--line);padding:7px 14px}
 .form{display:flex;flex-direction:column;gap:10px}
@@ -399,12 +441,14 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         </div>
         <div id="shelf"></div>
       </div>
+      <div id="shelfDetailResize" class="dresize"></div>
+      <aside id="shelfDetail" class="detail"></aside>
     </section>
     <section id="favView" class="view split" hidden>
       <aside class="side">
         <div class="sidehead"><span>お気に入りフォルダ</span><button data-act="newFavFolder" title="フォルダを作成">＋ 作成</button></div>
         <div id="favTree"></div>
-        <div class="sidefoot">本の表紙を左のフォルダにドラッグして整理できます。PC上のファイル自体は移動しません。</div>
+        <div class="sidefoot">本の表紙を左のフォルダにドラッグして追加できます（1冊を複数フォルダに登録可能）。PC上のファイル自体は移動しません。</div>
       </aside>
       <div class="pane" id="favPane">
         <div class="panehead">
@@ -415,6 +459,8 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         </div>
         <div id="favGrid"></div>
       </div>
+      <div id="favDetailResize" class="dresize"></div>
+      <aside id="favDetail" class="detail"></aside>
     </section>
     <section id="reader" class="view" hidden>
       <aside id="panel" hidden>
@@ -1500,7 +1546,13 @@ async function deleteFolder(f){
   const dest=f.parent?`「${Folders.get(f.parent).name}」`:'「未分類」';
   const ok=await modal({title:`フォルダ「${f.name}」を削除`,body:h('div',{class:'mbody'},`中のフォルダと本は${dest}に移ります。本のファイル自体は消えません。`),buttons:[{label:'キャンセル',value:null},{label:'削除',primary:true,value:true}]});
   if(!ok)return false;
-  for(const m of Object.values(Store.data.books||{}))if(m.favFolder===f.id)m.favFolder=f.parent||null;
+  for(const m of Object.values(Store.data.books||{})){
+    if(m.favFolder===f.id)m.favFolder=f.parent||null;
+    if(Array.isArray(m.favFolders)){
+      const i=m.favFolders.indexOf(f.id);
+      if(i>=0){m.favFolders.splice(i,1);if(f.parent&&!m.favFolders.includes(f.parent))m.favFolders.push(f.parent)}
+    }
+  }
   for(const x of Folders.list())if(x.parent===f.id)x.parent=f.parent||null;
   Store.data.folders=Folders.list().filter(x=>x!==f);Store.saveSoon();return true;
 }

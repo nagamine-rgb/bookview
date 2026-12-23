@@ -27,8 +27,8 @@ function syncTocBtn(){
   rz.addEventListener('pointerup',()=>{if(!st)return;st=null;P_().panelWidth=$('#panel').offsetWidth;Store.saveSoon()});
 }
 
-/* ---------------- right panel (メモ / 一覧) ---------------- */
-const pickRightTab=t=>(t==='notes'||t==='list')?t:'notes';
+/* ---------------- right panel (メモ / 本メモ / 一覧) ---------------- */
+const pickRightTab=t=>(t==='notes'||t==='book'||t==='list')?t:'notes';
 function toggleRightPanel(force){
   const el=$('#rpanel');const show=force!=null?force:el.hidden;
   el.hidden=!show;$('#rpanelResize').hidden=!show;
@@ -55,7 +55,7 @@ function refreshSide(tab){
 ACTIONS.rpanel=()=>{if(!$('#rpanel').hidden)rightClose();else rightOpen(pickRightTab(P_().rightTab))};
 {
   const rp=$('#rpanel');
-  const rt=h('div',{class:'tabs rtabs'},...[['notes','メモ'],['list','一覧']].map(([t,l])=>h('button',{'data-rt':t,onclick:()=>setRightTab(t)},l)),
+  const rt=h('div',{class:'tabs rtabs'},...[['notes','ページ'],['book','本全体'],['list','一覧']].map(([t,l])=>h('button',{'data-rt':t,onclick:()=>setRightTab(t)},l)),
     h('button',{class:'rx',title:'閉じる',onclick:rightClose},'✕'));
   rp.replaceChildren(rt,h('div',{id:'rbody'}));
   SIDE.rtab=pickRightTab(P_().rightTab);
