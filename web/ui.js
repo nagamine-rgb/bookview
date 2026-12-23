@@ -1,8 +1,5 @@
 'use strict';
-/* Top bar reorganised (see docs/UI改善案.md):
-   left: home / shelf / bookmarks (icons in the reader) + tabs + "＋"
-   right (reader): panel, bookmark, "Aa 表示" menu, "道具" menu, AI, "…" menu
-   Ctrl+K: search every command by name. The original buttons keep their ids and behaviour; they only move. */
+/* Top bar (one-click layout) + Ctrl+K command palette + auto-hiding slider bar + persistent page pill */
 const UIM={open:null};
 function uiCloseMenu(){if(!UIM.open)return;UIM.open.panel.hidden=true;UIM.open.btn.classList.remove('open');UIM.open=null}
 function uiMenu(btn,panel,{keep=false}={}){
@@ -26,11 +23,10 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
 #bar .tabs-main{min-width:0;flex:0 1 auto;display:flex;align-items:center}
 #bar .btabs{min-width:0;overflow:hidden}
 #bar .ui-r{display:flex;align-items:center;gap:2px;flex:none}
-#bar .ui-r>button{min-width:32px}
+#bar .ui-r>button{min-width:30px;padding:5px 7px;font-size:12.5px}
+#bar .ui-r>button.ic{padding:5px 6px}
+#bar #b-study.on{background:#3a1c1c;border-color:#8a3636;color:#ff8a80}
 #bar button.open{background:#2a2a30}
-#bar .ui-txt{font-size:12.5px;padding:5px 9px}
-#bar .ui-txt b{font-family:Georgia,"Yu Mincho",serif;font-weight:700;margin-right:3px}
-#bar .ui-tools.on{color:var(--accent);border-color:#5a4426;background:#2a2218}
 #b-plus{min-width:28px;font-size:17px;line-height:1;padding:3px 7px;color:var(--muted)}
 .uimenu{position:fixed;z-index:70;background:rgba(28,28,33,.99);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 36px #000b;padding:6px;font-size:13px;color:#e8e4dc;min-width:220px}
 .uimenu .mh{font-size:11px;color:var(--muted);padding:6px 8px 4px}
@@ -87,51 +83,35 @@ body[data-view=reader] .tabs-main>button .hide-sm{display:none}
     panel:$('#b-panel'),study:$('#b-study'),ss:$('#b-ss')};
   const right=h('div',{class:'ui-r'});
 
-  // Aa 表示
-  const aaBtn=h('button',{class:'ui-txt',title:'表示の設定（表紙単独・サイズ・文字・背景色・ページ番号）',html:'<b>Aa</b>表示 ▾'});
-  const row=(label,cls,...ctl)=>h('div',{class:'mrow'+(cls?' '+cls:'')},h('span',{class:'ml'},label),h('span',{class:'mc'},...ctl.filter(Boolean)));
-  for(const b of[B.zoomOut,B.zoomIn,B.fontDown,B.fontUp,B.full,B.pn])if(b)b.classList.add('ic');
-  const aa=h('div',{},
-    h('div',{class:'mh'},'表示（本ごとに覚えます）'),
-    row('表紙を単独で表示','only-pages',B.cover),
-    row('表示サイズ','only-pages',B.fit,B.zoomOut,B.zoomIn),
-    row('文字サイズ','only-reflow',B.fontDown,B.fontUp),
-    row('縦書き・横書き','only-reflow',B.wm),
-    row('背景色','only-reflow',B.theme),
-    h('hr'),
-    row('ページ番号を大きく表示（N）','',B.pn));
-  const syncAa=()=>{
-    if(B.cover)B.cover.textContent=B.cover.classList.contains('on')?'オン':'オフ';
-  };
-  aa._onOpen=()=>{refreshToolbar();syncAa()};
-  uiMenu(aaBtn,aa,{keep:true});
-  const oRT=refreshToolbar;refreshToolbar=function(){oRT.apply(this,arguments);syncAa()};
-
-  // 道具
-  const toolsBtn=h('button',{class:'ui-txt ui-tools',title:'道具（暗記・自動送り）'},'道具 ▾');
-  const TOOLS=[[B.study,'暗記モード','赤シート（ドラッグで作成・クリックでめくる）','H'],[B.ss,'自動送り','秒数を決めてページを進める','P']].filter(t=>t[0]);
-  const trows=TOOLS.map(([b,t,d,k])=>{const r=mi(b.innerHTML,t,d,k,()=>b.click());r._b=b;return r});
-  const tp=h('div',{},h('div',{class:'mh'},'道具'),...trows);
-  const syncTools=()=>{let any=false;for(const r of trows){const on=r._b.classList.contains('on');r.classList.toggle('on',on);any=any||on}toolsBtn.classList.toggle('on',any)};
-  tp._onOpen=syncTools;uiMenu(toolsBtn,tp);
-  const mo=new MutationObserver(syncTools);for(const[b]of TOOLS){mo.observe(b,{attributes:true,attributeFilter:['class']});store.append(b)}
-  syncTools();
-
-  // … その他
-  const moreBtn=h('button',{title:'その他（操作の検索・操作方法・設定）'},'…');
-  uiMenu(moreBtn,h('div',{},
+  // … その他（普段あまり触らない項目だけ格納）
+  const moreBtn=h('button',{title:'その他（ページ番号大表示・操作の検索・操作方法・設定）'},'…');
+  const pnItem=B.pn?mi(B.pn.innerHTML,'ページ番号を大きく表示','ページの隅に大きく番号を重ねる','N',()=>B.pn.click()):null;
+  const moreMenu=h('div',{},
+    pnItem,
+    pnItem?h('hr'):null,
     mi('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>','操作を検索','名前を打って機能を実行','Ctrl+K',()=>cmdkOpen()),
     mi('<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h1M9 10h1M12 10h1M15 10h1M18 10h0M7 14h10"/></svg>','操作方法','キーボードの一覧','?',()=>ACTIONS.help()),
     h('hr'),
-    mi(svg('gear'),'設定','データ・履歴の消去',null,()=>ACTIONS.settings())));
+    mi(svg('gear'),'設定','データ・履歴の消去',null,()=>ACTIONS.settings()));
+  moreMenu._onOpen=()=>{if(pnItem&&B.pn)pnItem.classList.toggle('on',B.pn.classList.contains('on'))};
+  uiMenu(moreBtn,moreMenu);
 
-  // rebuild the right group in priority order; everything else goes to the menus
-  for(const b of[B.panel])b&&b.classList.add('ic');
-  // the three used most stay on the bar: reading direction, spread, full screen
-  if(B.spread){B.spread.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5z"/><path d="M12 6v13"/></svg><span class="hide-sm" style="margin-left:4px;font-size:12.5px">見開き</span>';B.spread.title='見開き表示（S）'}
-  if(B.full){B.full.classList.add('ic');B.full.title='全画面（F）'}
-  const sepEl=()=>h('span',{class:'sep'});
-  right.append(B.dir,B.spread,B.full,sepEl(),B.panel,aaBtn,toolsBtn,moreBtn);
+  // rebuild the right group: one-click controls directly on the bar
+  for(const b of[B.panel,B.zoomOut,B.zoomIn,B.study,B.ss,B.full])b&&b.classList.add('ic');
+  if(B.spread){B.spread.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-1.5-5-2-8-1.5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-.5-6 0-8 1.5z"/><path d="M12 6v13"/></svg><span class="hide-sm" style="margin-left:3px">見開き</span>';B.spread.title='見開き表示（S）'}
+  if(B.cover){B.cover.textContent='表紙単独';B.cover.title='1ページ目（表紙）を単独で表示して見開きを調整'}
+  if(B.full)B.full.title='全画面（F）';
+  const sepEl=(cls)=>h('span',{class:'sep'+(cls?' '+cls:'')});
+  right.append(
+    B.dir,B.spread,B.cover,
+    sepEl(),
+    B.fit,B.zoomOut,B.zoomIn,
+    B.wm,B.fontDown,B.fontUp,B.theme,
+    sepEl(),
+    B.study,B.ss,
+    sepEl(),
+    B.panel,B.full,moreBtn);
+  if(B.pn)store.append(B.pn);
   if(B.help)store.append(B.help);
   grp.replaceChildren(right);
   // close menus when the screen changes
@@ -227,7 +207,18 @@ body[data-view=reader]:not(.immersive) #foot{position:absolute;left:0;right:0;bo
 body.foothide[data-view=reader]:not(.immersive) #foot{opacity:0;pointer-events:none}
 #bar .grp.only-reader .sep{width:1px;height:22px;background:var(--line);margin:0 4px}
 #pgTop{display:none!important}
+#pgPill{position:absolute;right:14px;bottom:12px;z-index:7;background:rgba(22,22,26,.82);border:1px solid rgba(255,255,255,.12);color:#cfcac0;font-size:12px;font-variant-numeric:tabular-nums;padding:3px 10px;border-radius:999px;backdrop-filter:blur(4px);transition:opacity .2s;box-shadow:0 2px 8px #0006}
+#pgPill:hover{color:var(--text);border-color:var(--accent);background:rgba(28,28,33,.95)}
+body[data-view=reader]:not(.foothide):not(.immersive) #pgPill{opacity:0;pointer-events:none}
+body.immersive #pgPill{opacity:.55}
+body.immersive #pgPill:hover{opacity:1}
 `));
+  const pill=h('button',{id:'pgPill',title:'今のページ（クリックでページ指定移動）',onclick:()=>$('#pos').click()},'-');
+  $('#stages').append(pill);
+  const updatePill=()=>{
+    const c=App.cur;if(!c)return;const r=c.reader;
+    pill.textContent=r.kind==='pages'?r.posLabel():`${r.page+1}/${r.pages}　${Math.round(r.progress()*100)}%`;
+  };
   const seek=$('#seek');
   seek.addEventListener('pointerdown',()=>{FOOT.drag=true;footShow()});
   addEventListener('pointerup',()=>{if(FOOT.drag){FOOT.drag=false;footShow()}});
@@ -236,7 +227,7 @@ body.foothide[data-view=reader]:not(.immersive) #foot{opacity:0;pointer-events:n
   // a click on the page (not a drag) brings the bar back
   stageHooks.push(st=>st.addEventListener('click',footShow));
   $$('#stages .stagebox').forEach(st=>st.addEventListener('click',footShow));
-  const oNav=afterNav;afterNav=function(){oNav();const r=App.cur&&App.cur.reader;if(r&&r.doc&&!r.doc._footWired){r.doc._footWired=true;r.doc.addEventListener('click',footShow)}};
+  const oNav=afterNav;afterNav=function(){oNav();updatePill();const r=App.cur&&App.cur.reader;if(r&&r.doc&&!r.doc._footWired){r.doc._footWired=true;r.doc.addEventListener('click',footShow)}};
   // the mouse at the very bottom of the window also shows it
   document.addEventListener('mousemove',e=>{if(e.clientY>innerHeight-36&&document.body.classList.contains('foothide'))footShow()},{passive:true});
   const sv=showView;showView=function(v){const r=sv.apply(this,arguments);if(v==='reader')footShow();return r};
