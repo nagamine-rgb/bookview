@@ -3,6 +3,7 @@ use serde::Serialize;
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Seek, SeekFrom};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::path::{Path, PathBuf};
 use std::time::UNIX_EPOCH;
@@ -555,29 +556,97 @@ fn thumb_del(app: AppHandle, key: String) -> Result<(), String> {
     Ok(())
 }
 
+static DIALOG_OPEN: AtomicBool = AtomicBool::new(false);
+
+struct DialogGuard;
+impl Drop for DialogGuard {
+    fn drop(&mut self) {
+        DIALOG_OPEN.store(false, Ordering::SeqCst);
+    }
+}
+
 #[tauri::command]
 async fn pick_folder(app: AppHandle) -> Option<String> {
-    app.dialog()
-        .file()
-        .set_title("本のフォルダを選択")
-        .blocking_pick_folder()
+    if DIALOG_OPEN.swap(true, Ordering::SeqCst) {
+        return None;
+    }
+    let _guard = DialogGuard;
+    let mut dlg = app.dialog().file().set_title("本のフォルダを選択");
+    if let Some(w) = app.get_webview_window("main") {
+        dlg = dlg.set_parent(&w);
+    }
+    dlg.blocking_pick_folder()
         .and_then(|p| p.into_path().ok())
         .map(|p| p.to_string_lossy().to_string())
 }
 
 #[tauri::command]
 async fn pick_files(app: AppHandle) -> Vec<String> {
-    app.dialog()
+    if DIALOG_OPEN.swap(true, Ordering::SeqCst) {
+        return Vec::new();
+    }
+    let _guard = DialogGuard;
+    let mut dlg = app
+        .dialog()
         .file()
         .set_title("本を開く")
         .add_filter("本・画像", &["pdf", "epub", "zip", "cbz", "txt", "jpg", "jpeg", "jfif", "png", "bmp", "gif", "webp", "avif"])
-        .add_filter("すべてのファイル", &["*"])
-        .blocking_pick_files()
+        .add_filter("すべてのファイル", &["*"]);
+    if let Some(w) = app.get_webview_window("main") {
+        dlg = dlg.set_parent(&w);
+    }
+    dlg.blocking_pick_files()
         .unwrap_or_default()
         .into_iter()
         .filter_map(|p| p.into_path().ok())
         .map(|p| p.to_string_lossy().to_string())
         .collect()
+}
+
+#[tauri::command]
+async fn move_file(src: String, dest_dir: String) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let src_p = PathBuf::from(&src);
+        let dst_dir = PathBuf::from(&dest_dir);
+        if !src_p.exists() {
+            return Err(format!("移動元のファイルが見つかりません: {src}"));
+        }
+        if !dst_dir.is_dir() {
+            return Err(format!("移動先フォルダが見つかりません: {dest_dir}"));
+        }
+        let fname = src_p.file_name().ok_or_else(|| "ファイル名を取得できません".to_string())?;
+        let dst_p = dst_dir.join(fname);
+        if src_p == dst_p {
+            return Ok(dst_p.to_string_lossy().to_string());
+        }
+        if dst_p.exists() {
+            return Err(format!("移動先に同名のファイルが既に存在します: {}", fname.to_string_lossy()));
+        }
+        if let Err(e) = fs::rename(&src_p, &dst_p) {
+            if src_p.is_file() {
+                fs::copy(&src_p, &dst_p).map_err(|ce| format!("移動に失敗しました: {ce}"))?;
+                fs::remove_file(&src_p).map_err(|re| format!("元ファイルの削除に失敗しました: {re}"))?;
+            } else {
+                return Err(format!("フォルダの移動に失敗しました（別ドライブ間など）: {e}"));
+            }
+        }
+        Ok(dst_p.to_string_lossy().to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn delete_path(path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let p = PathBuf::from(&path);
+        if !p.exists() {
+            return Err(format!("ファイルが見つかりません: {path}"));
+        }
+        trash::delete(&p).map_err(|e| format!("ゴミ箱への移動に失敗しました: {e}"))
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -660,6 +729,8 @@ pub fn run() {
             notes_clear,
             pick_folder,
             pick_files,
+            move_file,
+            delete_path,
             open_url,
             reveal_path,
             initial_files

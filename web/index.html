@@ -353,6 +353,11 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
   .hide-sm{display:none!important}
 }
 .shelfwarn{grid-column:1/-1;border:1px solid #6b3530;background:#2a1715;color:#f0b0a8;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:13px;margin-bottom:10px}
+.tsec{display:flex;align-items:center;justify-content:space-between;padding:10px 8px 4px;font-size:11px;font-weight:700;color:var(--muted);letter-spacing:.03em}
+.tsec button{padding:1px 6px;font-size:12px;border-radius:5px;border:1px solid transparent;color:var(--muted)}
+.tsec button:hover{background:var(--panel2);border-color:var(--line);color:var(--ink)}
+.dacts button.danger{color:#f08a80;border-color:color-mix(in srgb,#f08a80 40%,var(--line))}
+.dacts button.danger:hover{background:color-mix(in srgb,#f08a80 15%,transparent)}
 #b-dir .dirarrow{width:30px;height:15px;display:block}
 </style>
 </head>
@@ -363,7 +368,6 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
       <nav class="tabs-main" aria-label="画面の切り替え">
         <button data-act="goHome" data-v="home" title="ホーム">${home}<span class="hide-sm">ホーム</span></button>
         <button data-act="goShelf" data-v="shelf" title="本棚">${shelf}<span class="hide-sm">本棚</span></button>
-        <button data-act="goFav" data-v="fav" title="お気に入り">${star}<span class="hide-sm">お気に入り</span></button>
         <span class="btabs" id="tabs"></span>
       </nav>
       <span class="sep"></span>
@@ -404,13 +408,13 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
             <button data-act="folder">${folder}フォルダを選ぶ</button>
           </div>
         </div>
-        <div class="sec" style="margin-top:0">
+        <div class="sec" id="homePinSec" style="margin-top:0">
+          <h2>📌 ピン留め <span class="cnt">ホームに固定した本</span><span class="tools"><button data-act="goPinned">本棚で見る →</button></span></h2>
+          <div id="homeFav" class="cont"></div>
+        </div>
+        <div class="sec">
           <h2>続きを読む <span class="cnt">最近開いた本</span><span class="tools"><button data-act="goShelf">本棚へ →</button></span></h2>
           <div id="continue" class="cont"></div>
-        </div>
-        <div class="sec" id="homeFavSec">
-          <h2>★ お気に入り <span class="cnt">最近追加した順</span><span class="tools"><button data-act="goFav">すべて見る →</button></span></h2>
-          <div id="homeFav" class="cont"></div>
         </div>
         <div class="sec" id="homeNotesSec">
           <h2>最近のメモ・暗記 <span class="cnt">クリックでそのページへ</span></h2>
@@ -420,7 +424,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
     </section>
     <section id="shelfView" class="view split" hidden>
       <aside class="side">
-        <div class="sidehead"><span>本棚のフォルダ</span><button data-act="shelfAdd" title="本棚にフォルダを追加">＋ 追加</button></div>
+        <div class="sidehead"><span>本棚・スマートフォルダ</span><button data-act="shelfAdd" title="本棚にPCフォルダを追加">＋ 追加</button></div>
         <div id="shelfTree"></div>
         <div class="sidefoot" id="shelfFoot"></div>
       </aside>
@@ -442,24 +446,6 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
       </div>
       <div id="shelfDetailResize" class="dresize"></div>
       <aside id="shelfDetail" class="detail"></aside>
-    </section>
-    <section id="favView" class="view split" hidden>
-      <aside class="side">
-        <div class="sidehead"><span>お気に入りフォルダ</span><button data-act="newFavFolder" title="フォルダを作成">＋ 作成</button></div>
-        <div id="favTree"></div>
-        <div class="sidefoot">本の表紙を左のフォルダにドラッグして追加できます（1冊を複数フォルダに登録可能）。PC上のファイル自体は移動しません。</div>
-      </aside>
-      <div class="pane" id="favPane">
-        <div class="panehead">
-          <div class="ttl"><h1 id="favTitle">お気に入り</h1><span class="cnt" id="fcnt"></span></div>
-          <input type="text" id="favQ" placeholder="書名で検索">
-          <select id="favSort" class="sel"><option value="added">追加した順</option><option value="recent">最近読んだ順</option><option value="name">名前順</option></select>
-          <label class="sz">表紙サイズ <input type="range" id="favSize" min="90" max="280" step="10"><span id="favSizeV"></span></label>
-        </div>
-        <div id="favGrid"></div>
-      </div>
-      <div id="favDetailResize" class="dresize"></div>
-      <aside id="favDetail" class="detail"></aside>
     </section>
     <section id="reader" class="view" hidden>
       <aside id="panel" hidden>
@@ -497,6 +483,9 @@ const ICONS={
   bmkon:'<path fill="currentColor" d="M7 3h10a1 1 0 0 1 1 1v17l-6-4-6 4V4a1 1 0 0 1 1-1z"/>',
   star:'<path d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z"/>',
   staron:'<path fill="currentColor" d="M12 3l2.9 5.9 6.5.9-4.7 4.6 1.1 6.5L12 17.8 6.2 20.9l1.1-6.5L2.6 9.8l6.5-.9z"/>',
+  pin:'<path d="M12 17v5M9 4h6l-1 6 3 3H7l3-3z"/>',
+  pinon:'<path fill="currentColor" d="M9 4h6l-1 6 3 3H7l3-3z"/><path d="M12 13v9"/>',
+  tag:'<path d="M20.6 13.4l-7.2 7.2a2 2 0 0 1-2.8 0L3 13V4h9l8.6 8.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="8.5" r="1.2" fill="currentColor"/>',
   inbox:'<path d="M3 13l3-8h12l3 8v6a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><path d="M3 13h5l1 2h6l1-2h5"/>',
   shelf:'<path d="M4 4h4v16H4zM10 4h4v16h-4zM16 5l3.5-1 3 15.5-3.5 1z"/>',
   book:'<path d="M4 5a2 2 0 0 1 2-2h13v16H6a2 2 0 0 0-2 2z"/><path d="M4 19V5M8 7h7"/>',
@@ -1211,13 +1200,12 @@ let panelTab='toc';
 function showView(v){
   if(v==='reader'&&!App.cur)v='home';
   document.body.dataset.view=v;
-  for(const[id,name]of[['home','home'],['shelfView','shelf'],['favView','fav'],['reader','reader']])$('#'+id).hidden=name!==v;
+  for(const[id,name]of[['home','home'],['shelfView','shelf'],['reader','reader']])$('#'+id).hidden=name!==v;
   $$('.tabs-main [data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
   if(v!=='reader'){document.body.classList.remove('immersive');document.title='BookView'}
   else if(App.cur)document.title=App.cur.name+' - BookView';
   if(v==='home')renderHome();
   else if(v==='shelf'&&window.renderShelf)renderShelf();
-  else if(v==='fav'&&window.renderFavView)renderFavView();
   else if(v==='reader'&&App.cur){setTimeout(()=>{if(!App.cur)return;App.cur.reader.relayout();App.cur.stage.focus({preventScroll:true})},0)}
 }
 App.tabs=[];
@@ -1348,7 +1336,7 @@ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement
 
 const ACTIONS={
   home(){showView('home')},
-  goHome(){showView('home')},goShelf(){showView('shelf')},goFav(){showView('fav')},goReader(){showView('reader')},
+  goHome(){showView('home')},goShelf(){showView('shelf')},goPinned(){Store.data.prefs.shelfSel={kind:'pinned'};Store.saveSoon();showView('shelf')},goReader(){showView('reader')},
   closeBook(){closeReader();showView(App.cur?'reader':'home')},
   open(){$('#fileIn').click()},
   folder(){$('#dirIn').click()},
@@ -1367,7 +1355,7 @@ const ACTIONS={
   full(){toggleFull()},
   help(){modal({title:'操作方法',body:keysEl(),wide:true})},
   export(){exportData()},
-  async newFavFolder(){if(await createFolder(null)&&window.renderFavView)renderFavView()},
+  async newSmartFolder(){if(await createFolder(null)&&window.renderShelf)renderShelf()},
   import(){importData()},
 };
 document.addEventListener('click',e=>{const b=e.target.closest('[data-act]');if(!b)return;const f=ACTIONS[b.dataset.act];if(f){e.preventDefault();f()}b.blur()});
