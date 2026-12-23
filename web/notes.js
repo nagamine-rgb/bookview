@@ -54,7 +54,38 @@ function anUndoRedo(redo){
   if(r.kind==='reflow'){const ci=+String(e.p).slice(1);if(r.ci!==ci)r.load(ci,{f:0});else if(typeof hideRefresh==='function')hideRefresh()}
   else if(!r.spreads[r.si].includes(+e.p))r.goto(+e.p);
   else if(typeof hideRefresh==='function')hideRefresh();
+  syncRecentNote(c,String(e.p));
   if(window.refreshSide)refreshSide('list');
+}
+
+/* ---- track latest memo / red-sheet per book for the Home screen ---- */
+function syncRecentNote(c,pageKey){
+  if(!c||!c.meta)return;
+  const d=AN.data.get(c.key);
+  const pg=d&&d.pages[pageKey];
+  const memo=(pg&&pg.memo||'').trim();
+  const nh=(pg&&pg.hide||[]).length;
+  const r=c.reader;
+  if(memo||nh){
+    const isP=r.kind==='pages';
+    const p=isP?+pageKey:+String(pageKey).slice(1);
+    const raw=isP?`p.${p+1}`:(chapterList(r)[p]||`第${p+1}部分`);
+    c.meta.lastNote={pos:isP?p:{c:p,f:0},label:raw.length>24?raw.slice(0,24)+'…':raw,memo:memo.slice(0,120),nh,t:Date.now()};
+  }else{
+    let best=null;
+    if(d){
+      for(const[k,v]of Object.entries(d.pages)){
+        const m2=(v.memo||'').trim(),h2=(v.hide||[]).length;
+        if(!m2&&!h2)continue;
+        const isP=/^\d+$/.test(k);
+        const p=isP?+k:+k.slice(1);
+        const raw=isP?`p.${p+1}`:(r.kind==='reflow'?(chapterList(r)[p]||`第${p+1}部分`):`第${p+1}部分`);
+        best={pos:isP?p:{c:p,f:0},label:raw.length>24?raw.slice(0,24)+'…':raw,memo:m2.slice(0,120),nh:h2,t:Date.now()};
+      }
+    }
+    if(best)c.meta.lastNote=best;else delete c.meta.lastNote;
+  }
+  Store.saveSoon([c.key]);
 }
 
 /* ---- right sidebar: simple memo textarea(s) for the current page / spread ---- */
@@ -88,6 +119,7 @@ function renderMemoPanel(c,body,force){
       const pg=d.pages[s.key]||(d.pages[s.key]={});
       pg.memo=ta.value;
       anSaveSoon(c.key);
+      syncRecentNote(c,s.key);
     });
     ta.addEventListener('keydown',e=>{e.stopPropagation()});
     return h('div',{class:'memosec'},h('div',{class:'memohd'},s.label),ta);

@@ -270,6 +270,15 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
 .book .cv .favbtn:hover{transform:scale(1.08);border-color:var(--accent);color:var(--accent)}
 .book .cv .favbtn svg{width:14px;height:14px}
 .book.dragging{opacity:.4}
+.fchips{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}
+.fchips button{font-size:12.5px;padding:4px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.fchips button.on{background:#2f2a20;border-color:#5a4726;color:var(--accent)}
+.hnotes{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:10px}
+.hnotes .mk{margin-bottom:0}
+.hnotes .mk .tags{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.hnotes .mk .tag{font-size:10.5px;padding:1px 6px;border-radius:5px}
+.hnotes .mk .tag.memo{background:#2a251c;color:var(--accent);border:1px solid #4a3c22}
+.hnotes .mk .tag.hide{background:#2b1919;color:#f0a49a;border:1px solid #5a2f2a}
 .bmg{margin-bottom:18px}
 .bmg .gh{display:flex;align-items:center;gap:10px;margin-bottom:8px;cursor:pointer}
 .bmg .gh .th0{width:26px;height:36px;border-radius:4px;background:#2a2a30 center/cover no-repeat;flex:none}
@@ -346,11 +355,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
   <div id="main">
     <section id="home" class="view">
       <div class="home-in">
-        <div class="sec" style="margin-top:0">
-          <h2>続きを読む <span class="cnt">最近開いた本</span><span class="tools"><button data-act="clearHistory" title="読んだ本の履歴を消します">履歴を消去</button><button data-act="goShelf">本棚ですべて見る →</button></span></h2>
-          <div id="continue" class="cont"></div>
-        </div>
-        <div id="drop">
+        <div id="drop" hidden>
           <h1>ファイルやフォルダをドロップして開く</h1>
           <p>PDF ／ EPUB ／ テキスト・青空文庫 ／ ZIP・CBZ ／ JPG・PNG・BMP ／ 画像の入ったフォルダ</p>
           <div class="btns">
@@ -358,17 +363,18 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
             <button data-act="folder">${folder}フォルダを選ぶ</button>
           </div>
         </div>
-        <div class="homecols">
-          <div class="sec col-main" id="homeNewSec">
-            <h2>本棚に追加された本 <span class="cnt">新しいファイル順</span><span class="tools"><button data-act="goShelf">本棚へ →</button></span></h2>
-            <div id="homeNew"></div>
-          </div>
+        <div class="sec" style="margin-top:0">
+          <h2>続きを読む <span class="cnt">最近開いた本</span><span class="tools"><button data-act="goShelf">本棚へ →</button></span></h2>
+          <div id="continue" class="cont"></div>
         </div>
-        <details class="sec records">
-          <summary>読書の記録 <span class="cnt" id="rcnt"></span></summary>
-          <div class="rtools"><button data-act="export">データをコピー</button><button data-act="import">データを復元</button><button data-act="clearHistory">履歴を消去</button></div>
-          <div class="cards" id="recent"></div>
-        </details>
+        <div class="sec" id="homeFavSec">
+          <h2>★ お気に入り <span class="cnt">最近追加した順</span><span class="tools"><button data-act="goFav">すべて見る →</button></span></h2>
+          <div id="homeFav" class="cont"></div>
+        </div>
+        <div class="sec" id="homeNotesSec">
+          <h2>最近のメモ・暗記 <span class="cnt">クリックでそのページへ</span></h2>
+          <div id="homeNotes" class="hnotes"></div>
+        </div>
       </div>
     </section>
     <section id="shelfView" class="view split" hidden>
@@ -381,11 +387,16 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         <div class="panehead">
           <div class="ttl"><h1 id="shelfTitle">本棚</h1><span class="cnt" id="scnt"></span></div>
           <input type="text" id="shelfQ" placeholder="書名・フォルダ名で検索">
-          <select id="shelfSort" class="sel"><option value="name">名前順</option><option value="recent">最近読んだ順</option><option value="new">新しいファイル順</option><option value="unread">未読だけ</option><option value="reading">読みかけだけ</option></select>
-          <label class="sz">表紙サイズ <input type="range" id="shelfSize" min="90" max="280" step="10"><span id="shelfSizeV"></span></label>
+          <select id="shelfSort" class="sel"><option value="name">名前順</option><option value="recent">最近読んだ順</option><option value="new">新しいファイル順</option></select>
+          <label class="sz" title="表紙の上で Ctrl＋ホイールでも大きさを変えられます">表紙サイズ <input type="range" id="shelfSize" min="90" max="280" step="10"><span id="shelfSizeV"></span></label>
           <button data-act="shelfRescan" id="b-rescan" title="フォルダを読み直す">↻</button>
         </div>
-        <div class="hint" style="padding:0 0 10px">表紙の上で Ctrl＋ホイールを回しても大きさを変えられます。表紙は初回だけ作成してPCに保存します。</div>
+        <div class="fchips" id="shelfFilter">
+          <button data-f="all" class="on">すべて</button>
+          <button data-f="unread">未読</button>
+          <button data-f="reading">読みかけ</button>
+          <button data-f="done">読了</button>
+        </div>
         <div id="shelf"></div>
       </div>
     </section>
@@ -1229,7 +1240,7 @@ async function startReader(o){
   if(panelTab)renderPanel();
   afterNav();
   stage.focus({preventScroll:true});
-  if(pend!=null)toast('しおりの位置から開きました');else if(!isNew&&meta.pos!=null)toast('前回の続きから開きました');
+  if(pend!=null)toast('メモ・暗記の位置から開きました');else if(!isNew&&meta.pos!=null)toast('前回の続きから開きました');
 }
 function closeReader(t){
   t=t||App.cur;if(!t)return;
