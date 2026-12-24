@@ -178,13 +178,21 @@ $('#dirIn').addEventListener('change',e=>{
   renderShelf();
 },true);
 
-// ---- covers ----
+// ---- covers (fast disk cache + background prewarm) ----
 const coverQ=[];let coverActive=0;
 function loadCover(e,el){
   const ck=fnv(`${e.kind}|${e.path}|${e.size}|${e.mtime}`);
   const show=url=>{if(!url){el.firstChild.textContent='表紙なし';return}el.firstChild.replaceWith(h('img',{src:url,alt:'',loading:'lazy',draggable:'false'}))};
   if(coverCache.has(ck)){coverCache.get(ck).then(show);return}
-  const p=new Promise(res=>{coverQ.push({e,ck,res});pumpCovers()});
+  const p=(async()=>{
+    if(isNative){
+      try{
+        const b64=await invoke('thumb_get',{key:ck});
+        if(b64)return URL.createObjectURL(new Blob([b64u8(b64)],{type:'image/jpeg'}));
+      }catch(_){}
+    }
+    return new Promise(res=>{coverQ.push({e,ck,res});pumpCovers()});
+  })();
   coverCache.set(ck,p);p.then(show);
 }
 function pumpCovers(){
@@ -193,6 +201,33 @@ function pumpCovers(){
     makeCover(job.e,job.ck).catch(err=>{console.warn('cover',job.e.name,err);return null}).then(u=>{coverActive--;job.res(u);pumpCovers()});
   }
 }
+let coverPrewarmTok=0;
+async function prewarmCovers(){
+  if(!isNative||!Shelf.entries.length)return;
+  const tok=++coverPrewarmTok;
+  const list=Shelf.entries.filter(e=>!e.missing);
+  for(const e of list){
+    if(tok!==coverPrewarmTok)return;
+    const ck=fnv(`${e.kind}|${e.path}|${e.size}|${e.mtime}`);
+    if(coverCache.has(ck))continue;
+    while(coverActive>0||coverQ.length>0){
+      if(tok!==coverPrewarmTok)return;
+      await new Promise(r=>setTimeout(r,250));
+    }
+    try{
+      const b64=await invoke('thumb_get',{key:ck});
+      if(b64){
+        coverCache.set(ck,Promise.resolve(URL.createObjectURL(new Blob([b64u8(b64)],{type:'image/jpeg'}))));
+        continue;
+      }
+    }catch(_){}
+    const p=makeCover(e,ck).catch(()=>null);
+    coverCache.set(ck,p);
+    await p;
+    await new Promise(r=>setTimeout(r,120));
+  }
+}
+window.prewarmCovers=prewarmCovers;
 async function makeCover(e,ck){
   if(isNative){try{const b64=await invoke('thumb_get',{key:ck});if(b64)return URL.createObjectURL(new Blob([b64u8(b64)],{type:'image/jpeg'}))}catch(_){}}
   const bytes=async()=>e.file?new Uint8Array(await e.file.arrayBuffer()):nativeRead(e.path);

@@ -662,6 +662,38 @@ fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
+#[tauri::command]
+fn app_version() -> String {
+    env!("CARGO_PKG_VERSION").to_string()
+}
+
+#[tauri::command]
+async fn download_and_run_installer(url: String) -> Result<(), String> {
+    if !url.starts_with("https://github.com/nagamine-rgb/bookview/releases/download/") || !url.ends_with(".exe") {
+        return Err("許可されていないURLです".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let fname = url.rsplit('/').next().unwrap_or("BookView-setup.exe");
+        let safe: String = fname.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_').collect();
+        let dst = std::env::temp_dir().join(if safe.ends_with(".exe") { safe } else { "BookView-setup.exe".into() });
+        let mut cmd = std::process::Command::new("curl.exe");
+        cmd.args(["-fsSL", "-o", dst.to_string_lossy().as_ref(), &url]);
+        #[cfg(target_os = "windows")]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        }
+        let st = cmd.status().map_err(|e| format!("ダウンロードに失敗しました: {e}"))?;
+        if !st.success() || !dst.exists() {
+            return Err("インストーラーのダウンロードに失敗しました".into());
+        }
+        std::process::Command::new(&dst).spawn().map_err(|e| format!("インストーラーの起動に失敗しました: {e}"))?;
+        Ok(())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
 fn file_args(args: &[String]) -> Vec<String> {
     args.iter()
         .skip(1)
@@ -733,6 +765,8 @@ pub fn run() {
             delete_path,
             open_url,
             reveal_path,
+            app_version,
+            download_and_run_installer,
             initial_files
         ])
         .run(tauri::generate_context!())

@@ -751,11 +751,66 @@ window.addEventListener('keydown',e=>{
   }
 });
 
+/* ---------- version & GitHub release update checker ---------- */
+const AppMeta={version:'0.21.3',repo:'nagamine-rgb/bookview',latest:null,checking:false};
+function cmpVer(a,b){
+  const pa=String(a||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
+  const pb=String(b||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
+  for(let i=0;i<3;i++)if((pa[i]||0)!==(pb[i]||0))return (pa[i]||0)-(pb[i]||0);
+  return 0;
+}
+async function checkAppUpdate(silent){
+  if(AppMeta.checking)return AppMeta.latest;
+  AppMeta.checking=true;
+  try{
+    const res=await fetch(`https://api.github.com/repos/${AppMeta.repo}/releases/latest`,{headers:{Accept:'application/vnd.github+json'}});
+    if(!res.ok)throw new Error('HTTP '+res.status);
+    const data=await res.json();
+    const tag=String(data.tag_name||'').replace(/^v/,'');
+    const exe=(data.assets||[]).find(a=>String(a.name||'').toLowerCase().endsWith('.exe'));
+    const info={version:tag,url:data.html_url||`https://github.com/${AppMeta.repo}/releases`,exeUrl:exe?exe.browser_download_url:'',hasUpdate:!!tag&&cmpVer(tag,AppMeta.version)>0};
+    AppMeta.latest=info;
+    const sb=document.querySelector('[data-act="settings"]');
+    if(sb)sb.classList.toggle('on',info.hasUpdate);
+    if(!silent)toast(info.hasUpdate?`新バージョン v${info.version} があります`:`最新バージョン (v${AppMeta.version}) です`,2600);
+    return info;
+  }catch(e){
+    if(!silent)toast('更新の確認に失敗しました',2400);
+    return null;
+  }finally{AppMeta.checking=false}
+}
+async function runAppUpdate(){
+  const info=AppMeta.latest;
+  if(!info||!info.hasUpdate)return;
+  if(isNative&&info.exeUrl){
+    toast(`v${info.version} をダウンロード中…`,5000);
+    try{await invoke('download_and_run_installer',{url:info.exeUrl});toast('インストーラーを起動しました',3000);return}
+    catch(e){toast('自動ダウンロードに失敗したため、ブラウザで開きます',3000)}
+  }
+  if(isNative)invoke('open_url',{url:info.url}).catch(()=>{});
+  else window.open(info.url,'_blank');
+}
+
 /* ---------- settings, history, reset ---------- */
 ACTIONS.settings=()=>{
   const row=(title,desc,btn)=>h('div',{class:'setrow'},h('div',{},h('b',{},title),h('span',{},desc)),btn);
   const act=(label,fn,cls)=>h('button',{class:cls||null,onclick:()=>{closeModal(null);setTimeout(fn,0)}},label);
   const nBooks=Object.values(Store.data.books).filter(m=>m.t).length;
+
+  const upd=AppMeta.latest;
+  const updDesc=h('span',{},upd?(upd.hasUpdate?`新しいバージョン v${upd.version} が公開されています`:'最新バージョンです'):'GitHub Releases から最新バージョンを確認します');
+  const runUpdBtn=h('button',{class:'primary',style:upd&&upd.hasUpdate?'':'display:none',onclick:()=>runAppUpdate()},`⬇ v${upd?upd.version:''} に更新`);
+  const chkUpdBtn=h('button',{onclick:async()=>{
+    chkUpdBtn.disabled=true;chkUpdBtn.textContent='確認中…';
+    const info=await checkAppUpdate(false);
+    chkUpdBtn.disabled=false;chkUpdBtn.textContent='🔄 更新を確認';
+    if(info){
+      updDesc.textContent=info.hasUpdate?`新しいバージョン v${info.version} が公開されています`:'最新バージョンです';
+      runUpdBtn.style.display=info.hasUpdate?'':'none';
+      runUpdBtn.textContent=`⬇ v${info.version} に更新`;
+    }
+  }},'🔄 更新を確認');
+  const verRow=h('div',{class:'setrow'},h('div',{},h('b',{},`BookView v${AppMeta.version}`),updDesc),h('div',{style:'display:flex;gap:6px'},chkUpdBtn,runUpdBtn));
 
   const curUi=Store.data.prefs.uiTheme||'dark';
   const uiRow=h('div',{class:'swrow'});
@@ -783,6 +838,7 @@ ACTIONS.settings=()=>{
   ssInp.addEventListener('change',()=>{if(window.ssSetSec)ssInp.value=ssSetSec(ssInp.value)});
 
   const body=h('div',{},
+    verRow,
     h('div',{class:'setrow',style:'flex-direction:column;align-items:stretch'},h('div',{},h('b',{},'画面の配色（UIテーマ）'),h('span',{},'アプリ全体の明るさ・色調を切り替えます')),uiRow),
     h('div',{class:'setrow',style:'flex-direction:column;align-items:stretch'},h('div',{},h('b',{},'暗記フィルターの色'),h('span',{},'作成済みのフィルターも含めて一括で色が変わります（OFF時は点線枠を表示）')),hideRow),
     row('自動送りの秒数','スライドショーで次のページへ進む間隔（1〜600秒）',h('div',{style:'display:flex;align-items:center;gap:6px'},ssInp,h('span',{style:'font-size:12px;color:var(--muted)'},'秒'))),
@@ -893,7 +949,9 @@ async function makeBookThumb(c){
   if(['name','recent','new'].includes(Store.data.prefs.shelfSort))$('#shelfSort').value=Store.data.prefs.shelfSort;
   try{showView('home')}catch(e){console.error(e);reportError(e)}
   if(isNative){
-    scanShelf();
+    invoke('app_version').then(v=>{if(v)AppMeta.version=v}).catch(()=>{});
+    setTimeout(()=>checkAppUpdate(true),2500);
+    Promise.resolve(scanShelf()).then(()=>{setTimeout(()=>window.prewarmCovers&&prewarmCovers(),1500)});
     await tabsBoot();
     if(MyLabel==='main')try{const files=await invoke('initial_files');if(files&&files.length)openPath(files[0])}catch(e){}
     try{TAURI.event.listen('open-files',ev=>{const p=ev.payload||{};if(p._to!==MyLabel)return;const f=p.files;if(f&&f.length)openPath(f[0])})}catch(e){}
