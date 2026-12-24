@@ -681,17 +681,35 @@ function renderShelf(){
   const ordered=[];
   if(sort==='name'&&(!sel||sel.root)){
     const base=sel&&sel.root?sel.dir:'';const groups=new Map();
+    const grpCol=P.groupCollapsed||(P.groupCollapsed={});
+    const scopeKey=(sel&&sel.root?sel.root:'__all__')+'\u0001'+base;
     for(const it of items){
       let g=it.se?it.se.dir:'';if(base&&g)g=g===base?'':g.slice(base.length+1);
       if(!sel&&shelfRootsShown().length>1&&it.se)g=pbase(it.se.root)+(g?'/'+g:'');
       if(!groups.has(g))groups.set(g,[]);groups.get(g).push(it);
     }
-    for(const g of [...groups.keys()].sort(natSort)){
+    const gKeys=[...groups.keys()].sort(natSort);
+    if(gKeys.length>1){
+      out.push(h('div',{class:'sg-bar'},
+        h('button',{onclick:()=>{for(const g of gKeys)grpCol[scopeKey+'\u0001'+g]=true;Store.saveSoon();renderShelf()}},'▸ すべて閉じる'),
+        h('button',{onclick:()=>{for(const g of gKeys)delete grpCol[scopeKey+'\u0001'+g];Store.saveSoon();renderShelf()}},'▾ すべて開く')));
+    }
+    for(const g of gKeys){
       const arr=groups.get(g);
-      if(groups.size>1||g)out.push(h('div',{class:'sgroup'},'📂 ',g||'（このフォルダの直下）',h('span',{class:'sg-cnt'},`${arr.length}冊`)));
-      const sortedG=arr.sort((a,b)=>natSort(a.info.name,b.info.name));
-      const cards=sortedG.map(it=>{const idx=ordered.length;ordered.push(it);return makeShelfCard(it,idx,shelfObs)});
-      out.push(h('div',{class:'shelf'},cards));
+      const hasHdr=groups.size>1||!!g;
+      const gk=scopeKey+'\u0001'+g;
+      const isCol=hasHdr&&!!grpCol[gk];
+      if(hasHdr){
+        out.push(h('div',{class:'sgroup'+(isCol?' col':''),title:isCol?'クリックして開く':'クリックして閉じる',onclick:()=>{
+          if(grpCol[gk])delete grpCol[gk];else grpCol[gk]=true;
+          Store.saveSoon();renderShelf();
+        }},h('span',{class:'sg-car'},isCol?'▸':'▾'),'📂 ',g||'（このフォルダの直下）',h('span',{class:'sg-cnt'},`${arr.length}冊`)));
+      }
+      if(!isCol){
+        const sortedG=arr.sort((a,b)=>natSort(a.info.name,b.info.name));
+        const cards=sortedG.map(it=>{const idx=ordered.length;ordered.push(it);return makeShelfCard(it,idx,shelfObs)});
+        out.push(h('div',{class:'shelf'},cards));
+      }
     }
   }else{
     if(sort==='name')items.sort((a,b)=>natSort(a.info.name,b.info.name));
