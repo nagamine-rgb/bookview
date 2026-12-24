@@ -700,10 +700,15 @@ function renderShelf(){
       const gk=scopeKey+'\u0001'+g;
       const isCol=hasHdr&&!!grpCol[gk];
       if(hasHdr){
-        out.push(h('div',{class:'sgroup'+(isCol?' col':''),title:isCol?'クリックして開く':'クリックして閉じる',onclick:()=>{
+        const fullSub=base?(g?`${base}/${g}`:base):g;
+        const destDir=joinDirPath(sel.root,fullSub);
+        const destLabel=fullSub?`${pbase(sel.root)}/${fullSub}`:(pbase(sel.root)||sel.root);
+        const hdr=h('div',{class:'sgroup'+(isCol?' col':''),title:(isCol?'クリックして開く':'クリックして閉じる')+(isNative?' ／ ファイルをドロップして移動':''),onclick:()=>{
           if(grpCol[gk])delete grpCol[gk];else grpCol[gk]=true;
           Store.saveSoon();renderShelf();
-        }},h('span',{class:'sg-car'},isCol?'▸':'▾'),'📂 ',g||'（このフォルダの直下）',h('span',{class:'sg-cnt'},`${arr.length}冊`)));
+        }},h('span',{class:'sg-car'},isCol?'▸':'▾'),'📂 ',g||'（このフォルダの直下）',h('span',{class:'sg-cnt'},`${arr.length}冊`));
+        wirePcDrop(hdr,destDir,destLabel);
+        out.push(hdr);
       }
       if(!isCol){
         const sortedG=arr.sort((a,b)=>natSort(a.info.name,b.info.name));
@@ -752,7 +757,7 @@ window.addEventListener('keydown',e=>{
 });
 
 /* ---------- version & GitHub release update checker ---------- */
-const AppMeta={version:'0.21.5',repo:'nagamine-rgb/bookview',latest:null,checking:false};
+const AppMeta={version:'0.21.6',repo:'nagamine-rgb/bookview',latest:null,checking:false};
 function cmpVer(a,b){
   const pa=String(a||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
   const pb=String(b||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
