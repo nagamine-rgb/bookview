@@ -438,7 +438,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
     </section>
     <section id="shelfView" class="view split" hidden>
       <aside class="side">
-        <div class="sidehead"><span>本棚・スマートフォルダ</span><button data-act="shelfAdd" title="本棚にPCフォルダを追加">＋ 追加</button></div>
+        <div class="sidehead"><span>本棚・仮想フォルダ</span><button data-act="shelfAdd" title="本棚にPCフォルダを追加">＋ 追加</button></div>
         <div id="shelfTree"></div>
         <div class="sidefoot" id="shelfFoot"></div>
       </aside>
@@ -1534,11 +1534,11 @@ const Folders={
 };
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
 function nameDialog(title,value,okLabel){
-  const inp=h('input',{type:'text',value:value||'',maxlength:60,placeholder:'例: 語学、資格試験、お気に入り漫画'});
+  const inp=h('input',{type:'text',value:value||'',maxlength:60,placeholder:'例: マンガ / 小説 / 技術書 / ★5'});
   return modal({title,body:h('div',{class:'form'},h('label',{},'フォルダ名',inp)),buttons:[{label:'キャンセル',value:null},{label:okLabel||'作成',primary:true,value:()=>inp.value.trim()||false}]});
 }
 async function createFolder(parent){
-  const name=await nameDialog(parent?`「${Folders.get(parent).name}」の中にフォルダを作成`:'新しいフォルダ');
+  const name=await nameDialog(parent?`「${Folders.get(parent).name}」の中に仮想フォルダを作成`:'新しい仮想フォルダ');
   if(!name)return null;
   const f={id:newId(),name,parent:parent||null};Folders.list().push(f);Store.saveSoon();return f.id;
 }

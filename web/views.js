@@ -190,7 +190,7 @@ async function moveBooksToDir(items,destDir,destLabel){
   const body=h('div',{class:'mbody'},
     h('div',{},`${targets.length}冊のファイルを「${destLabel||destDir}」へ移動しますか？`),
     h('ul',{class:'setlist'},...names.map(n=>h('li',{},n)),targets.length>6?h('li',{},`…ほか ${targets.length-6}冊`):null),
-    h('div',{class:'hint',style:'margin-top:8px'},'PC上の実ファイルを移動します。メモ・暗記シート・スマートフォルダ・ピン留めはそのまま引き継がれます。'));
+    h('div',{class:'hint',style:'margin-top:8px'},'PC上の実ファイルを移動します。メモ・暗記シート・仮想フォルダ・ピン留めはそのまま引き継がれます。'));
   const ok=await modal({title:'ファイルを別のフォルダへ移動',body,buttons:[{label:'キャンセル',value:null},{label:'移動する',primary:true,value:true}]});
   if(!ok)return;
 
@@ -316,7 +316,7 @@ function renderDetailPane(item){
   const pane=$('#shelfDetail');if(!pane)return;
   if(!item){
     pane.replaceChildren(h('div',{class:'dempty'},
-      '本をクリックして選択すると、',h('br'),'ここにメモ・感想やスマートフォルダ設定が表示されます。',h('br'),h('br'),
+      '本をクリックして選択すると、',h('br'),'ここにメモ・感想や仮想フォルダ設定が表示されます。',h('br'),h('br'),
       'ダブルクリックで開く ／ Shift・Ctrlクリックで複数選択 ／ 左ツリーへドラッグで分類・移動できます。'));
     return;
   }
@@ -345,7 +345,7 @@ function renderDetailPane(item){
         cb.addEventListener('change',()=>{setBookSmartFolder(key,f.id,cb.checked,info)});
         return h('label',{title:Folders.path(f.id)},cb,h('span',{},Folders.path(f.id)));
       })
-      :[h('div',{class:'hint',style:'padding:2px'},'スマートフォルダがありません。「＋ 作成」で作ると、1冊の本を複数ジャンルへ分類できます。')]);
+      :[h('div',{class:'hint',style:'padding:2px'},'仮想フォルダがありません。「＋ 作成」で作ると、1冊の本を複数ジャンルへ分類できます。')]);
 
   const ta=h('textarea',{class:'dmemo',placeholder:'この本のメモや感想を自由に書けます（自動保存）','aria-label':'この本のメモ・感想'});
   ta.value=(m&&m.bookMemo)||'';
@@ -369,7 +369,7 @@ function renderDetailPane(item){
       pinBtn),
     fileActs,
     h('div',{class:'dsec'},
-      h('h3',{},h('span',{},'スマートフォルダ（複数選択可）'),h('button',{onclick:async()=>{if(await createFolder(null))renderShelf()}},'＋ 作成')),
+      h('h3',{},h('span',{},'仮想フォルダ（複数選択可）'),h('button',{onclick:async()=>{if(await createFolder(null))renderShelf()}},'＋ 作成')),
       tagList),
     h('div',{class:'dsec grow'},
       h('h3',{},h('span',{},'この本のメモ・感想'),h('span',{style:'font-weight:400;font-size:11px'},'自動保存')),
@@ -398,13 +398,13 @@ function renderMultiDetailPane(items){
         });
         return h('label',{title:Folders.path(f.id)},cb,h('span',{style:'flex:1'},Folders.path(f.id)),h('span',{style:'font-size:11px;color:var(--muted)'},`${inCnt}/${count}`));
       })
-      :[h('div',{class:'hint',style:'padding:2px'},'スマートフォルダがありません。「＋ 作成」で作ってまとめて分類できます。')]);
+      :[h('div',{class:'hint',style:'padding:2px'},'仮想フォルダがありません。「＋ 作成」で作ってまとめて分類できます。')]);
 
   pane.replaceChildren(
     h('div',{style:'display:flex;align-items:center;justify-content:space-between;gap:8px'},
       h('div',{class:'dtitle'},`${count}冊を選択中`),
       h('button',{onclick:()=>{SEL_KEYS.clear();SEL_ANCHOR=null;updateShelfSelectionUI()}},'選択解除')),
-    h('div',{class:'hint'},'左のスマートフォルダへドラッグすると一括分類、PCフォルダへドラッグすると実ファイルを一括移動できます。'),
+    h('div',{class:'hint'},'左の仮想フォルダへドラッグすると一括分類、PCフォルダへドラッグすると実ファイルを一括移動できます。'),
     h('div',{class:'dacts'},
       h('button',{class:allPinned?'on':null,onclick:()=>{
         const next=!allPinned;
@@ -417,7 +417,7 @@ function renderMultiDetailPane(items){
       h('button',{onclick:()=>promptMoveBooks(fileTargets)},`${fileTargets.length}冊をフォルダへ移動…`),
       h('button',{class:'danger',onclick:()=>deleteBooksFromDisk(fileTargets)},`${fileTargets.length}冊をゴミ箱へ削除`)):null,
     h('div',{class:'dsec'},
-      h('h3',{},h('span',{},'スマートフォルダ（一括分類）'),h('button',{onclick:async()=>{
+      h('h3',{},h('span',{},'仮想フォルダ（一括分類）'),h('button',{onclick:async()=>{
         const f=await createFolder(null);
         if(f){
           for(const x of items)setBookSmartFolder(x.key,f.id,true,x.info,true);
@@ -577,7 +577,7 @@ function renderShelf(){
   for(const r of tree.values())walkPc(r,0);
 
   // Section 2: Smart Folders (drop = add to smart folder, multi-tag!)
-  nodes.push(h('div',{class:'tsec'},h('span',{},'スマートフォルダ（ドロップで分類）'),h('button',{title:'スマートフォルダを作成',onclick:async()=>{if(await createFolder(null))renderShelf()}},'＋')));
+  nodes.push(h('div',{class:'tsec'},h('span',{},'仮想フォルダ（ドロップで分類）'),h('button',{title:'仮想フォルダを作成',onclick:async()=>{if(await createFolder(null))renderShelf()}},'＋')));
   const wireSmartDrop=(el,targetId,label)=>{
     el.addEventListener('dragover',e=>{if(!shelfDrag)return;e.preventDefault();el.classList.add('over')});
     el.addEventListener('dragleave',()=>el.classList.remove('over'));
@@ -587,7 +587,7 @@ function renderShelf(){
       if(d.type==='books'){
         if(!targetId){
           for(const x of d.items){const m=Store.data.books[x.key];if(m){m.favFolders=[];Store.saveSoon([x.key])}}
-          toast(d.items.length>1?`${d.items.length}冊を未分類にしました`:'スマートフォルダから外しました（未分類）',1800);
+          toast(d.items.length>1?`${d.items.length}冊を未分類にしました`:'仮想フォルダから外しました（未分類）',1800);
         }else{
           for(const x of d.items)setBookSmartFolder(x.key,targetId,true,x.info,true);
           toast(d.items.length>1?`「${label}」に ${d.items.length}冊を追加しました`:`「${label}」に追加しました`,1800);
@@ -625,7 +625,7 @@ function renderShelf(){
 
   $('#shelfTree').replaceChildren(...nodes);
   const miss=Shelf.entries.filter(e=>e.missing);
-  $('#shelfFoot').replaceChildren(...miss.map(m=>h('div',{style:'color:#f0a49a'},'⚠ '+m.err)),h('div',{},isNative?'Shift/Ctrlクリックで複数選択。スマートフォルダへD&Dで分類、登録フォルダへD&Dで実ファイルを移動できます。':'Web版では、ページを開くたびにフォルダを選び直す必要があります。'));
+  $('#shelfFoot').replaceChildren(...miss.map(m=>h('div',{style:'color:#f0a49a'},'⚠ '+m.err)),h('div',{},isNative?'Shift/Ctrlクリックで複数選択。仮想フォルダへD&Dで分類、登録フォルダへD&Dで実ファイルを移動できます。':'Web版では、ページを開くたびにフォルダを選び直す必要があります。'));
   $('#b-rescan').textContent=Shelf.scanning?'読み込み中…':'↻';
 
   // size, sort, filter
@@ -662,7 +662,7 @@ function renderShelf(){
   let title='すべての本';
   if(isKindSel('pinned'))title='📌 ピン留め';
   else if(isKindSel('unfiled'))title='未分類';
-  else if(sel&&sel.kind==='smart')title=Folders.get(sel.id)?Folders.path(sel.id):'スマートフォルダ';
+  else if(sel&&sel.kind==='smart')title=Folders.get(sel.id)?Folders.path(sel.id):'仮想フォルダ';
   else if(sel&&sel.root)title=sel.dir?pbase(sel.dir):pbase(sel.root)||sel.root;
   $('#shelfTitle').textContent=title;
   $('#scnt').textContent=`${items.length}冊`;
@@ -679,7 +679,7 @@ function renderShelf(){
 
   const out=[];
   const ordered=[];
-  if(sort==='name'&&(!sel||sel.root)){
+  if(sort==='name'&&sel&&sel.root){
     const base=sel&&sel.root?sel.dir:'';const groups=new Map();
     const grpCol=P.groupCollapsed||(P.groupCollapsed={});
     const scopeKey=(sel&&sel.root?sel.root:'__all__')+'\u0001'+base;
@@ -752,7 +752,7 @@ window.addEventListener('keydown',e=>{
 });
 
 /* ---------- version & GitHub release update checker ---------- */
-const AppMeta={version:'0.21.4',repo:'nagamine-rgb/bookview',latest:null,checking:false};
+const AppMeta={version:'0.21.5',repo:'nagamine-rgb/bookview',latest:null,checking:false};
 function cmpVer(a,b){
   const pa=String(a||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
   const pb=String(b||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
@@ -843,7 +843,7 @@ ACTIONS.settings=()=>{
     h('div',{class:'setrow',style:'flex-direction:column;align-items:stretch'},h('div',{},h('b',{},'暗記フィルターの色'),h('span',{},'作成済みのフィルターも含めて一括で色が変わります（OFF時は点線枠を表示）')),hideRow),
     row('自動送りの秒数','スライドショーで次のページへ進む間隔（1〜600秒）',h('div',{style:'display:flex;align-items:center;gap:6px'},ssInp,h('span',{style:'font-size:12px;color:var(--muted)'},'秒'))),
     row('読んだ本の履歴を消去',`「続きを読む」と読んだ位置を消します（今 ${nBooks}冊）`,act('履歴を消去…',()=>ACTIONS.clearHistory())),
-    row('データのバックアップ','読書記録・ピン留め・スマートフォルダ・設定をテキストとしてコピーします',act('データをコピー',()=>exportData())),
+    row('データのバックアップ','読書記録・ピン留め・仮想フォルダ・設定をテキストとしてコピーします',act('データをコピー',()=>exportData())),
     row('データの復元','コピーしておいたテキストから読書記録・設定を戻します',act('データを復元…',()=>importData())),
     h('details',{class:'danger-zone'},h('summary',{},'詳細設定（初期化）'),
       row('すべてを初期状態に戻す','本棚の登録、読書記録、メモ・暗記フィルター、フォルダを全部消して、インストール直後の状態にします。本のファイル自体は消えません',act('初期化…',()=>ACTIONS.resetAll(),'danger'))));
@@ -868,7 +868,7 @@ ACTIONS.clearHistory=async()=>{
   const body=h('div',{class:'mbody'},
     h('div',{},`次の記録を消します（${nRead}冊）。`),
     h('ul',{class:'setlist'},h('li',{},'ホームの「続きを読む」'),h('li',{},'本ごとの読んだ位置・進み具合・表紙の控え'),h('li',{},'本棚の「最近読んだ順」の並びと読了の帯')),
-    nKeep?h('label',{class:'chk',style:'margin-top:10px'},keepChk,` ピン留め・スマートフォルダ・本メモ（${nKeep}冊）は残す`):null,
+    nKeep?h('label',{class:'chk',style:'margin-top:10px'},keepChk,` ピン留め・仮想フォルダ・本メモ（${nKeep}冊）は残す`):null,
     h('div',{class:'hint',style:'margin-top:8px'},'本のファイル、本棚に登録したフォルダ、設定は消えません。この操作は元に戻せません。'));
   const ok=await modal({title:'読んだ本の履歴を消去',body,buttons:[{label:'キャンセル',value:null},{label:'消去する',danger:true,value:true}]});
   if(!ok)return;
