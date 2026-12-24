@@ -553,13 +553,24 @@ function renderShelf(){
   const tree=shelfTree();
   const wirePcDrop=(el,destDir,destLabel)=>{
     if(!isNative)return;
-    el.addEventListener('dragover',e=>{if(!shelfDrag||shelfDrag.type!=='books')return;e.preventDefault();el.classList.add('over')});
-    el.addEventListener('dragleave',()=>el.classList.remove('over'));
+    const normD=p=>String(p||'').replace(/[\\/]+$/,'').replace(/\\/g,'/').toLowerCase();
+    const isMovable=()=>shelfDrag&&shelfDrag.type==='books'&&shelfDrag.items.some(x=>{
+      const fp=(x.se&&x.se.path)||x.info.path||'';
+      if(!fp)return false;
+      const curDir=fp.slice(0,Math.max(fp.lastIndexOf('\\'),fp.lastIndexOf('/')));
+      return normD(curDir)!==normD(destDir);
+    });
+    el.addEventListener('dragover',e=>{if(!isMovable())return;e.preventDefault();el.classList.add('over')});
+    el.addEventListener('dragleave',e=>{if(e.relatedTarget&&el.contains(e.relatedTarget))return;el.classList.remove('over')});
     el.addEventListener('drop',e=>{
-      if(!shelfDrag||shelfDrag.type!=='books')return;
+      if(!isMovable())return;
       e.preventDefault();e.stopPropagation();el.classList.remove('over');
       const items=shelfDrag.items;shelfDrag=null;
-      const targets=items.map(x=>({key:x.key,path:(x.se&&x.se.path)||x.info.path||'',name:x.info.name})).filter(x=>x.path);
+      const targets=items.map(x=>({key:x.key,path:(x.se&&x.se.path)||x.info.path||'',name:x.info.name})).filter(x=>{
+        if(!x.path)return false;
+        const curDir=x.path.slice(0,Math.max(x.path.lastIndexOf('\\'),x.path.lastIndexOf('/')));
+        return normD(curDir)!==normD(destDir);
+      });
       if(targets.length)moveBooksToDir(targets,destDir,destLabel);
     });
   };
@@ -699,22 +710,24 @@ function renderShelf(){
       const hasHdr=groups.size>1||!!g;
       const gk=scopeKey+'\u0001'+g;
       const isCol=hasHdr&&!!grpCol[gk];
+      const fullSub=base?(g?`${base}/${g}`:base):g;
+      const destDir=joinDirPath(sel.root,fullSub);
+      const destLabel=fullSub?`${pbase(sel.root)}/${fullSub}`:(pbase(sel.root)||sel.root);
+      const box=h('div',{class:'sgroup-box'});
       if(hasHdr){
-        const fullSub=base?(g?`${base}/${g}`:base):g;
-        const destDir=joinDirPath(sel.root,fullSub);
-        const destLabel=fullSub?`${pbase(sel.root)}/${fullSub}`:(pbase(sel.root)||sel.root);
-        const hdr=h('div',{class:'sgroup'+(isCol?' col':''),title:(isCol?'クリックして開く':'クリックして閉じる')+(isNative?' ／ ファイルをドロップして移動':''),onclick:()=>{
+        const hdr=h('div',{class:'sgroup'+(isCol?' col':''),title:(isCol?'クリックして開く':'クリックして閉じる')+(isNative?' ／ エリア内にファイルをドロップして移動':''),onclick:()=>{
           if(grpCol[gk])delete grpCol[gk];else grpCol[gk]=true;
           Store.saveSoon();renderShelf();
         }},h('span',{class:'sg-car'},isCol?'▸':'▾'),'📂 ',g||'（このフォルダの直下）',h('span',{class:'sg-cnt'},`${arr.length}冊`));
-        wirePcDrop(hdr,destDir,destLabel);
-        out.push(hdr);
+        box.append(hdr);
       }
       if(!isCol){
         const sortedG=arr.sort((a,b)=>natSort(a.info.name,b.info.name));
         const cards=sortedG.map(it=>{const idx=ordered.length;ordered.push(it);return makeShelfCard(it,idx,shelfObs)});
-        out.push(h('div',{class:'shelf'},cards));
+        box.append(h('div',{class:'shelf'},cards));
       }
+      wirePcDrop(box,destDir,destLabel);
+      out.push(box);
     }
   }else{
     if(sort==='name')items.sort((a,b)=>natSort(a.info.name,b.info.name));
@@ -757,7 +770,7 @@ window.addEventListener('keydown',e=>{
 });
 
 /* ---------- version & GitHub release update checker ---------- */
-const AppMeta={version:'0.21.6',repo:'nagamine-rgb/bookview',latest:null,checking:false};
+const AppMeta={version:'0.21.7',repo:'nagamine-rgb/bookview',latest:null,checking:false};
 function cmpVer(a,b){
   const pa=String(a||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
   const pb=String(b||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
