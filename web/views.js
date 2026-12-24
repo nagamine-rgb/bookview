@@ -752,7 +752,7 @@ window.addEventListener('keydown',e=>{
 });
 
 /* ---------- version & GitHub release update checker ---------- */
-const AppMeta={version:'0.21.3',repo:'nagamine-rgb/bookview',latest:null,checking:false};
+const AppMeta={version:'0.21.4',repo:'nagamine-rgb/bookview',latest:null,checking:false};
 function cmpVer(a,b){
   const pa=String(a||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
   const pb=String(b||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
