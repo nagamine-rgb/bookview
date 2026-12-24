@@ -687,8 +687,9 @@ function renderShelf(){
       if(!groups.has(g))groups.set(g,[]);groups.get(g).push(it);
     }
     for(const g of [...groups.keys()].sort(natSort)){
-      if(groups.size>1||g)out.push(h('div',{class:'sgroup'},g||'（このフォルダの直下）'));
-      const sortedG=groups.get(g).sort((a,b)=>natSort(a.info.name,b.info.name));
+      const arr=groups.get(g);
+      if(groups.size>1||g)out.push(h('div',{class:'sgroup'},'📂 ',g||'（このフォルダの直下）',h('span',{class:'sg-cnt'},`${arr.length}冊`)));
+      const sortedG=arr.sort((a,b)=>natSort(a.info.name,b.info.name));
       const cards=sortedG.map(it=>{const idx=ordered.length;ordered.push(it);return makeShelfCard(it,idx,shelfObs)});
       out.push(h('div',{class:'shelf'},cards));
     }
