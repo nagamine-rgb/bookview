@@ -407,6 +407,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
       <button data-act="theme" id="b-theme" class="only-reflow" title="背景色">白</button>
       <span class="sep"></span>
       <button data-act="panel" id="b-panel" title="目次（T）">${side}</button>
+      <button data-act="openArchiver" id="b-arch" hidden title="このZIPをBandizipなどの解凍アプリで開く">解凍</button>
       <button data-act="full" title="全画面（F）">${full}</button>
       <button data-act="help" title="操作方法">?</button>
     </div>
@@ -1155,23 +1156,29 @@ function openImages(files,name,dir){
   return startReader({key:`img:${dir||name}:${files.length}:${size}`,name,type:files.length>1?'フォルダ':'画像',defaults:{dir:'rtl',spread:wide&&files.length>1},
     create:(st,o)=>new PageReader(new ImageSource(entries),st,o)});
 }
+const NON_BOOK_EXTS=new Set(['exe','dll','msi','bat','cmd','ps1','sh','jar','apk','iso','dmg','pkg','scr','sys','com','mp4','mkv','avi','mov','webm','mp3','wav','flac','m4a','ogg','psd','ai','blend']);
 async function openZip(file,zip){
   zip=zip||await JSZip.loadAsync(file,{decodeFileName});
   const mt=zip.file('mimetype');
   if(mt&&(await mt.async('string')).includes('epub'))return openEpub(file,zip);
-  const ents=Object.values(zip.files).filter(z=>!z.dir&&isImg(z.name)&&!z.name.includes('__MACOSX')&&!baseName(z.name).startsWith('.')).sort((a,b)=>natSort(a.name,b.name));
-  if(!ents.length){
-    const inner=Object.values(zip.files).find(z=>!z.dir&&['pdf','epub'].includes(extOf(z.name)));
-    if(inner){const b=await inner.async('blob');return openFile(new File([b],baseName(inner.name)))}
+  const allFiles=Object.values(zip.files).filter(z=>!z.dir&&!z.name.includes('__MACOSX')&&!baseName(z.name).startsWith('.'));
+  const ents=allFiles.filter(z=>isImg(z.name)).sort((a,b)=>natSort(a.name,b.name));
+  const hasNonBook=allFiles.some(z=>NON_BOOK_EXTS.has(extOf(z.name)));
+  const lowImgRatio=ents.length<=5&&allFiles.length>0&&(ents.length/allFiles.length)<0.5;
+  if(!ents.length||hasNonBook||lowImgRatio){
+    if(!ents.length&&!hasNonBook){
+      const inner=allFiles.find(z=>['pdf','epub'].includes(extOf(z.name)));
+      if(inner){const b=await inner.async('blob');return openFile(new File([b],baseName(inner.name)))}
+    }
     const zipPath=(file&&file.path)||App.openingPath||'';
     if(isNative&&zipPath){
       try{
         const appName=await invoke('open_with_archiver',{path:zipPath});
-        toast(`画像が入っていないため ${appName} で開きました`,3000);
+        toast(hasNonBook||lowImgRatio?`アプリ・その他ファイルが含まれるため ${appName} で開きました`:`画像が入っていないため ${appName} で開きました`,3200);
         return;
       }catch(e){console.warn('open_with_archiver:',e)}
     }
-    throw new Error('ZIPの中に画像・PDF・EPUBが見つかりませんでした');
+    if(!ents.length)throw new Error('ZIPの中に画像・PDF・EPUBが見つかりませんでした');
   }
   const entries=ents.map(z=>({name:z.name,getBlob:async()=>new Blob([await z.async('arraybuffer')],{type:MIME[extOf(z.name)]||''})}));
   return startReader({key:`zip:${file.name}:${file.size}`,name:stripExt(file.name),type:'ZIP',defaults:{dir:'rtl',spread:innerWidth>=1000},
@@ -1332,6 +1339,7 @@ function refreshToolbar(){
   $('#b-theme').textContent=(THEMES[o.theme]||THEMES.light).name;
   $('#b-wm').textContent={auto:'自動',v:'縦書き',h:'横書き'}[o.wmode||'auto'];
   $('#b-panel').classList.toggle('on',!$('#panel').hidden);
+  const archBtn=$('#b-arch');if(archBtn)archBtn.hidden=!(isNative&&c.meta&&c.meta.path&&['zip','cbz'].includes(extOf(c.meta.path)));
 }
 
 function setOpt(k,v){
@@ -1373,6 +1381,12 @@ const ACTIONS={
   wmode(){const o=App.cur.opts;const n={auto:'v',v:'h',h:'auto'}[o.wmode||'auto'];setOpt('wmode',n);toast({auto:'縦書き・横書きを本に合わせます',v:'縦書きで表示します',h:'横書きで表示します'}[n])},
   theme(){const ks=Object.keys(THEMES);setOpt('theme',ks[(ks.indexOf(App.cur.opts.theme)+1)%ks.length])},
   panel(){togglePanel()},
+  async openArchiver(){
+    const p=App.cur&&App.cur.meta&&App.cur.meta.path;
+    if(!isNative||!p)return;
+    try{const appName=await invoke('open_with_archiver',{path:p});toast(`${appName} で開きました`,2400)}
+    catch(e){toast('解凍アプリで開けませんでした: '+e,3000)}
+  },
   full(){toggleFull()},
   help(){modal({title:'操作方法',body:keysEl(),wide:true})},
   export(){exportData()},

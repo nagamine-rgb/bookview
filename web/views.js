@@ -356,7 +356,12 @@ function renderDetailPane(item){
   });
   ta.addEventListener('keydown',e=>{e.stopPropagation()});
 
+  const isZipFile=isNative&&filePath&&['zip','cbz'].includes(extOf(filePath));
   const fileActs=isNative&&filePath?h('div',{class:'dacts'},
+    isZipFile?h('button',{title:'Bandizipなどの解凍アプリで開く',onclick:async()=>{
+      try{const appName=await invoke('open_with_archiver',{path:filePath});toast(`${appName} で開きました`,2200)}
+      catch(e){toast('解凍アプリで開けませんでした: '+e,3000)}
+    }},'解凍アプリで開く'):null,
     h('button',{onclick:()=>promptMoveBooks([{key,path:filePath,name:title}])},'フォルダへ移動…'),
     h('button',{class:'danger',onclick:()=>deleteBooksFromDisk([{key,path:filePath,name:title}])},'ゴミ箱へ削除')):null;
 
@@ -770,7 +775,7 @@ window.addEventListener('keydown',e=>{
 });
 
 /* ---------- version & GitHub release update checker ---------- */
-const AppMeta={version:'0.21.9',repo:'nagamine-rgb/bookview',latest:null,checking:false};
+const AppMeta={version:'0.21.10',repo:'nagamine-rgb/bookview',latest:null,checking:false};
 function cmpVer(a,b){
   const pa=String(a||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
   const pb=String(b||'').replace(/^v/,'').split('.').map(n=>parseInt(n,10)||0);
