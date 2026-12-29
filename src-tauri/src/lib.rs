@@ -663,6 +663,43 @@ fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
 }
 
 #[tauri::command]
+fn open_with_archiver(app: AppHandle, path: String) -> Result<String, String> {
+    let p = PathBuf::from(&path);
+    if !p.is_file() {
+        return Err("ファイルが見つかりません".into());
+    }
+    let ext = ext_of(&p);
+    let mut cands: Vec<(&str, PathBuf)> = Vec::new();
+    for env_k in ["ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA"] {
+        if let Ok(base) = std::env::var(env_k) {
+            cands.push(("Bandizip", PathBuf::from(&base).join("Bandizip").join("Bandizip.exe")));
+        }
+    }
+    for env_k in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Ok(base) = std::env::var(env_k) {
+            cands.push(("7-Zip", PathBuf::from(&base).join("7-Zip").join("7zFM.exe")));
+        }
+    }
+    for (name, exe) in cands {
+        if exe.is_file() {
+            std::process::Command::new(&exe)
+                .arg(&p)
+                .spawn()
+                .map_err(|e| format!("{name} を起動できませんでした: {e}"))?;
+            return Ok(name.into());
+        }
+    }
+    // Avoid infinite loop if .cbz is associated with BookView itself
+    if ext == "zip" {
+        app.opener()
+            .open_path(&path, None::<&str>)
+            .map_err(|e| format!("既定のアプリで開けませんでした: {e}"))?;
+        return Ok("既定のアプリ".into());
+    }
+    Err("対応する解凍アプリが見つかりませんでした".into())
+}
+
+#[tauri::command]
 fn app_version() -> String {
     env!("CARGO_PKG_VERSION").to_string()
 }
@@ -765,6 +802,7 @@ pub fn run() {
             delete_path,
             open_url,
             reveal_path,
+            open_with_archiver,
             app_version,
             download_and_run_installer,
             initial_files

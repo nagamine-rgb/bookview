@@ -1167,6 +1167,14 @@ async function openZip(file,zip){
   if(!ents.length){
     const inner=Object.values(zip.files).find(z=>!z.dir&&['pdf','epub'].includes(extOf(z.name)));
     if(inner){const b=await inner.async('blob');return openFile(new File([b],baseName(inner.name)))}
+    const zipPath=(file&&file.path)||App.openingPath||'';
+    if(isNative&&zipPath){
+      try{
+        const appName=await invoke('open_with_archiver',{path:zipPath});
+        toast(`画像が入っていないため ${appName} で開きました`,3000);
+        return;
+      }catch(e){console.warn('open_with_archiver:',e)}
+    }
     throw new Error('ZIPの中に画像・PDF・EPUBが見つかりませんでした');
   }
   const entries=ents.map(z=>({name:z.name,getBlob:async()=>new Blob([await z.async('arraybuffer')],{type:MIME[extOf(z.name)]||''})}));
