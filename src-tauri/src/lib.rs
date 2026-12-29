@@ -12,7 +12,7 @@ use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_opener::OpenerExt;
 use walkdir::WalkDir;
 
-const BOOK_EXTS: &[&str] = &["pdf", "epub", "zip", "cbz", "txt"];
+const BOOK_EXTS: &[&str] = &["pdf", "epub", "zip", "cbz"];
 const IMG_EXTS: &[&str] = &["jpg", "jpeg", "jfif", "png", "bmp", "gif", "webp", "avif"];
 
 fn ext_of(p: &Path) -> String {
@@ -590,7 +590,7 @@ async fn pick_files(app: AppHandle) -> Vec<String> {
         .dialog()
         .file()
         .set_title("本を開く")
-        .add_filter("本・画像", &["pdf", "epub", "zip", "cbz", "txt", "jpg", "jpeg", "jfif", "png", "bmp", "gif", "webp", "avif"])
+        .add_filter("本・画像", &["pdf", "epub", "zip", "cbz", "jpg", "jpeg", "jfif", "png", "bmp", "gif", "webp", "avif"])
         .add_filter("すべてのファイル", &["*"]);
     if let Some(w) = app.get_webview_window("main") {
         dlg = dlg.set_parent(&w);

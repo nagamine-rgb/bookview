@@ -388,7 +388,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
         <span class="btabs" id="tabs"></span>
       </nav>
       <span class="sep"></span>
-      <button data-act="open" title="ファイルを開く（PDF・EPUB・ZIP・テキスト・画像）">${file}<span class="hide-sm">開く</span></button>
+      <button data-act="open" title="ファイルを開く（PDF・EPUB・ZIP・画像）">${file}<span class="hide-sm">開く</span></button>
       <button data-act="folder" title="フォルダを開く">${folder}<span class="hide-sm">フォルダ</span></button>
     </div>
     <div class="title only-reader" id="title"></div>
@@ -419,7 +419,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
       <div class="home-in">
         <div id="drop" hidden>
           <h1>ファイルやフォルダをドロップして開く</h1>
-          <p>PDF ／ EPUB ／ テキスト・青空文庫 ／ ZIP・CBZ ／ JPG・PNG・BMP ／ 画像の入ったフォルダ</p>
+          <p>PDF ／ EPUB ／ ZIP・CBZ ／ JPG・PNG・BMP ／ 画像の入ったフォルダ</p>
           <div class="btns">
             <button class="primary" data-act="open">${file}ファイルを選ぶ</button>
             <button data-act="folder">${folder}フォルダを選ぶ</button>
@@ -479,7 +479,7 @@ button.dangerbtn:disabled{opacity:.4;cursor:not-allowed}
     <button id="pos" title="ページ番号を指定して移動">-</button>
   </footer>
 </div>
-<input type="file" id="fileIn" hidden multiple accept=".pdf,.epub,.zip,.cbz,.txt,text/plain,.jpg,.jpeg,.jfif,.png,.bmp,.gif,.webp,.avif,application/pdf,application/epub+zip,application/zip,image/*">
+<input type="file" id="fileIn" hidden multiple accept=".pdf,.epub,.zip,.cbz,.jpg,.jpeg,.jfif,.png,.bmp,.gif,.webp,.avif,application/pdf,application/epub+zip,application/zip,image/*">
 <input type="file" id="dirIn" hidden webkitdirectory multiple>
 <div id="modal" hidden><div class="box"></div></div>
 <div id="toast"></div>
@@ -521,7 +521,7 @@ const collator=new Intl.Collator('ja',{numeric:true,sensitivity:'base'});
 const natSort=(a,b)=>collator.compare(a,b);
 const extOf=n=>{const m=/\.([^.\/]+)$/.exec(n||'');return m?m[1].toLowerCase():''};
 const IMG_EXTS=new Set(['jpg','jpeg','jfif','png','bmp','gif','webp','avif']);
-const BOOK_EXTS=new Set(['pdf','epub','zip','cbz','txt']);
+const BOOK_EXTS=new Set(['pdf','epub','zip','cbz']);
 const MIME={jpg:'image/jpeg',jpeg:'image/jpeg',jfif:'image/jpeg',png:'image/png',bmp:'image/bmp',gif:'image/gif',webp:'image/webp',avif:'image/avif',svg:'image/svg+xml',ttf:'font/ttf',otf:'font/otf',woff:'font/woff',woff2:'font/woff2'};
 const isImg=n=>IMG_EXTS.has(extOf(n));
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -1138,7 +1138,6 @@ async function openFile(file){
     if(e==='pdf')await openPdf(file);
     else if(e==='epub')await openEpub(file);
     else if(e==='zip'||e==='cbz')await openZip(file);
-    else if(e==='txt')await openTextFile(file);
     else if(IMG_EXTS.has(e))await openImages([file],stripExt(file.name),'');
     else{
       const hd=new Uint8Array(await file.slice(0,4).arrayBuffer());
@@ -1160,9 +1159,6 @@ async function openZip(file,zip){
   zip=zip||await JSZip.loadAsync(file,{decodeFileName});
   const mt=zip.file('mimetype');
   if(mt&&(await mt.async('string')).includes('epub'))return openEpub(file,zip);
-  const txts=Object.values(zip.files).filter(z=>!z.dir&&extOf(z.name)==='txt'&&!z.name.includes('__MACOSX'));
-  const imgCount=Object.values(zip.files).filter(z=>!z.dir&&isImg(z.name)).length;
-  if(txts.length){const big=txts.sort((a,b)=>(b._data?.uncompressedSize||0)-(a._data?.uncompressedSize||0))[0];if((big._data?.uncompressedSize||0)>=2000&&imgCount<=60||!imgCount)return openTextZip(zip,big,file)}
   const ents=Object.values(zip.files).filter(z=>!z.dir&&isImg(z.name)&&!z.name.includes('__MACOSX')&&!baseName(z.name).startsWith('.')).sort((a,b)=>natSort(a.name,b.name));
   if(!ents.length){
     const inner=Object.values(zip.files).find(z=>!z.dir&&['pdf','epub'].includes(extOf(z.name)));

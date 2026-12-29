@@ -243,12 +243,8 @@ async function makeCover(e,ck){
   }else{
     const zip=e.file?await JSZip.loadAsync(await bytes(),{decodeFileName}):await nativeZip(e.path);
     const isEpub=e.kind==='epub'||!!zip.file('META-INF/container.xml');
-    const txt=Object.values(zip.files).filter(z=>!z.dir&&extOf(z.name)==='txt').sort((a,b)=>(b._data?.uncompressedSize||0)-(a._data?.uncompressedSize||0))[0];
-    const nImg=Object.values(zip.files).filter(z=>!z.dir&&isImg(z.name)).length;
-    if(!isEpub&&txt&&((txt._data?.uncompressedSize||0)>=2000&&nImg<=60||!nImg)){src=textCover(stripExt(e.name))}else{
     const z=isEpub?await epubCoverEntry(zip):Object.values(zip.files).filter(z=>!z.dir&&isImg(z.name)&&!z.name.includes('__MACOSX')&&!baseName(z.name).startsWith('.')).sort((a,b)=>natSort(a.name,b.name))[0];
     if(z)src=new Blob([await z.async('arraybuffer')],{type:MIME[extOf(z.name)]||''});
-    }
   }
   if(!src)return null;
   const blob=await toThumb(src);if(!blob)return null;
